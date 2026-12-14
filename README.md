@@ -1,4 +1,24 @@
+<div align="center">
+
 # eNSP Web Lab
+
+<p>
+  <a href="docs/RELEASE-v1.1.1.md"><img src="https://img.shields.io/badge/Version-v1.1.1-0ea5e9?style=flat-square" alt="Version" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm--NC--1.0.0-f97316?style=flat-square" alt="License" /></a>
+  <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/stargazers"><img src="https://img.shields.io/github/stars/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=github&label=Stars&color=2563eb" alt="GitHub Stars" /></a>
+  <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/network/members"><img src="https://img.shields.io/github/forks/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=github&label=Forks&color=6366f1" alt="GitHub Forks" /></a>
+  <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/issues"><img src="https://img.shields.io/github/issues/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=github&label=Issues&color=10b981" alt="GitHub Issues" /></a>
+  <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/commits/main"><img src="https://img.shields.io/github/last-commit/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=git&logoColor=white&label=Updated&color=8b5cf6" alt="Last Commit" /></a>
+</p>
+
+<p>
+  <a href="https://ensp.closeai.wtf/"><img src="https://img.shields.io/badge/Demo-ensp.closeai.wtf-16a34a?style=flat-square&logo=googlechrome&logoColor=white" alt="Online Demo" /></a>
+  <a href="docs/DEPLOY.md"><img src="https://img.shields.io/badge/Cloudflare-Workers-F38020?style=flat-square&logo=cloudflareworkers&logoColor=white" alt="Cloudflare Workers" /></a>
+  <a href="index.html"><img src="https://img.shields.io/badge/Frontend-HTML%20%7C%20CSS%20%7C%20JS-ca8a04?style=flat-square&logo=javascript&logoColor=white" alt="Pure Frontend" /></a>
+  <a href="docs/USAGE.md"><img src="https://img.shields.io/badge/eNSP-.topo%20%2F%20.zip-0284c7?style=flat-square" alt="eNSP Compatible" /></a>
+</p>
+
+</div>
 
 **纯前端的 eNSP 风格网络实验平台**。不装 VirtualBox、不跑 QEMU，打开浏览器就能拖设备搭拓扑、敲 VRP 命令、跑 Ping / HTTP / FTP / DNS 实验，还能直接导入导出 eNSP 工程。
 
