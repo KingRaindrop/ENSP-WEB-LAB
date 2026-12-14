@@ -87,7 +87,7 @@ button:active {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: 248px;
+  min-width: min-content;
 }
 
 .brand-mark {
@@ -104,7 +104,9 @@ button:active {
 
 .brand > div {
   display: grid;
-  gap: 2px;
+  gap: 3px;
+  max-width: 300px;
+  white-space: nowrap;
 }
 
 .brand .project-line {
@@ -117,12 +119,22 @@ button:active {
 .brand #projectName {
   color: #a9b6c8;
   font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.brand .current-ip {
+.brand .repo-link {
+  justify-self: start;
   color: #bbf7d0;
   font-size: 11px;
-  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+.brand .repo-link:hover,
+.brand .repo-link:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .toolbar {

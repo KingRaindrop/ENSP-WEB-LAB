@@ -174,7 +174,6 @@ function init() {
   renderDeviceCategories();
   renderPalette();
   renderLabs();
-  setupIpBadge();
   loadSaved() || loadTemplate("campus");
   updateProjectTitle();
   restoreOpenWindows();
@@ -644,7 +643,7 @@ function showImportMenu(event) {
   menu.style.top = `${rect.bottom + 8}px`;
   menu.innerHTML = `
     <button data-import="folder">导入工程文件夹 <span>Folder</span></button>
-    <button data-import="zip">导入 ZIP 工程包 <span>.zip</span></button>`;
+    <button data-import="zip">导入工程文件 <span>ZIP / JSON / 拓扑文本</span></button>`;
   menu.addEventListener("click", (e) => {
     const kind = e.target.closest("button")?.dataset.import;
     if (!kind) return;
@@ -1027,13 +1026,24 @@ function addDevice(type, pos = null, options = {}) {
 function addLink(aId, bId, options = {}) {
   const a = getNode(aId);
   const b = getNode(bId);
-  if (!a || !b) return;
+  if (!a || !b || aId === bId) return;
   if (linkBetween(aId, bId)) {
     toast("这两台设备之间已经存在链路。");
     return;
   }
   const aPort = options.aPort || freePort(a);
   const bPort = options.bPort || freePort(b);
+  for (const [node, port] of [[a, aPort], [b, bPort]]) {
+    if (!port || usedPorts(node.id).has(normalizeInterfaceName(port))) {
+      const reason = port ? `${node.name} 的 ${port} 已被占用` : `${node.name} 没有空闲物理接口`;
+      log("warn", "LINK", reason);
+      toast(reason);
+      return;
+    }
+  }
+  // 外部工程可能使用设备目录中没有预列的物理口，建链时登记，转发时只读。
+  findInterfaceByName(a, aPort);
+  findInterfaceByName(b, bPort);
   const link = {
     id: `l${state.counters.link++}`,
     a: aId,
@@ -1058,6 +1068,7 @@ function openLinkDialog(aId, bId) {
   const a = getNode(aId);
   const b = getNode(bId);
   if (!a || !b) return;
+  if (!freePort(a) || !freePort(b)) return toast("连接失败：设备没有空闲物理接口。");
   document.querySelector(".link-dialog")?.remove();
   const dialog = document.createElement("div");
   dialog.className = "link-dialog";
@@ -1109,20 +1120,26 @@ function openLinkDialog(aId, bId) {
   });
 }
 
+function isPhysicalPort(port) {
+  return !/^(vlanif|loopback|null)|\.\d+$/i.test(port.name);
+}
+
 function portOptions(node, selected = "") {
   const used = usedPorts(node.id);
-  return node.interfaces.map((port) => {
-    const isUsed = used.has(port.name);
+  return node.interfaces.filter(isPhysicalPort).map((port) => {
+    const name = normalizeInterfaceName(port.name);
+    const isUsed = used.has(name);
+    const isSelected = name === normalizeInterfaceName(selected);
     const label = `${port.name}${isUsed ? "（已占用）" : ""}`;
-    return `<option value="${escapeHtml(port.name)}" ${port.name === selected ? "selected" : ""} ${isUsed && port.name !== selected ? "disabled" : ""}>${escapeHtml(label)}</option>`;
+    return `<option value="${escapeHtml(port.name)}" ${isSelected ? "selected" : ""} ${isUsed && !isSelected ? "disabled" : ""}>${escapeHtml(label)}</option>`;
   }).join("");
 }
 
 function usedPorts(nodeId) {
   const used = new Set();
   linksOf(nodeId).forEach((link) => {
-    if (link.a === nodeId) used.add(link.aPort);
-    if (link.b === nodeId) used.add(link.bPort);
+    if (link.a === nodeId) used.add(normalizeInterfaceName(link.aPort));
+    if (link.b === nodeId) used.add(normalizeInterfaceName(link.bPort));
   });
   return used;
 }
@@ -1486,6 +1503,7 @@ function runVrpWindowCommand(win, node, session, cmd) {
     appendVrpConsole(win, "Error: Please enter system-view first.");
     return;
   }
+  const before = node.rawConfig && buildStructuredConfig(node);
   const aclResult = applyAclCliCommand(node, session, cmd, lower);
   if (aclResult.handled) {
     if (aclResult.error) {
@@ -1544,7 +1562,7 @@ function runVrpWindowCommand(win, node, session, cmd) {
     if (!node.ospf.areas.includes(area)) node.ospf.areas.push(area);
     session.mode = "ospf-area";
     session.area = area;
-  } else if (/^network\s+/.test(lower)) {
+  } else if (["ospf", "ospf-area"].includes(session.mode) && /^network\s+/.test(lower)) {
     const [, network, wildcard] = cmd.split(/\s+/);
     node.protocols.OSPF = true;
     node.ospf.networks.push({ network, wildcard, area: session.area || "0" });
@@ -1555,10 +1573,7 @@ function runVrpWindowCommand(win, node, session, cmd) {
     getDhcpPool(node, session.pool);
     session.mode = "ip-pool";
   } else if (session.mode === "ip-pool" && lower.startsWith("network ")) {
-    const parts = cmd.split(/\s+/);
-    const pool = getDhcpPool(node, session.pool);
-    pool.network = parts[1] || "";
-    pool.mask = parts[3] || parts[2] || "";
+    setPoolNetwork(getDhcpPool(node, session.pool), cmd);
   } else if (session.mode === "ip-pool" && lower.startsWith("gateway-list ")) {
     getDhcpPool(node, session.pool).gateway = cmd.slice(13).trim();
   } else if (session.mode === "ip-pool" && lower.startsWith("dns-list ")) {
@@ -1582,7 +1597,8 @@ function runVrpWindowCommand(win, node, session, cmd) {
       if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
     });
   } else if (/^vlan\s+\d+/.test(lower)) {
-    const vlan = cmd.split(/\s+/)[1];
+    const [vlan] = parseVlanList(cmd.split(/\s+/)[1]);
+    if (!vlan) return appendVrpConsole(win, "Error: VLAN ID must be between 1 and 4094.");
     node.protocols.VLAN = true;
     if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
     session.mode = "vlan";
@@ -1601,7 +1617,7 @@ function runVrpWindowCommand(win, node, session, cmd) {
     appendVrpConsole(win, "Error: incomplete or unknown command.");
     return;
   }
-  node.rawConfig = "";
+  syncEditedConfig(node, before);
   appendVrpConsole(win, "Info: command executed successfully.");
   renderAll();
 }
@@ -1662,8 +1678,8 @@ function displayThisText(node, session = {}) {
   return [
     `sysname ${node.name}`,
     node.bpduEnabled ? "bpdu enable" : "",
-    node.protocols.OSPF ? "ospf 1" : "",
-    node.protocols.VLAN ? `vlan batch ${node.vlans.length ? node.vlans.join(" ") : "10 20 30"}` : ""
+    node.ospf.process ? `ospf ${node.ospf.process}` : "",
+    node.vlans.length ? `vlan batch ${node.vlans.join(" ")}` : ""
   ].filter(Boolean).join("\n") || "No configuration in current view.";
 }
 
@@ -1681,17 +1697,16 @@ function displayInterfaceText(node, name) {
 
 function parseVlanList(text) {
   if (String(text).trim().toLowerCase() === "all") return ["*"];
-  const normalized = String(text).replace(/(\d+)\s+to\s+(\d+)/gi, "$1-$2");
-  const result = [];
-  normalized.split(/\s+/).forEach((part) => {
-    if (/^\d+-\d+$/.test(part)) {
-      const [start, end] = part.split("-").map(Number);
-      for (let value = start; value <= end; value++) result.push(String(value));
-    } else if (/^\d+$/.test(part)) {
-      result.push(part);
-    }
-  });
-  return [...new Set(result)];
+  const result = new Set();
+  // 先校验两个端点，再展开；导入的越界范围不能截断成意外放行的 VLAN。
+  for (const part of String(text).trim().replace(/\s+to\s+/gi, "-").split(/\s+/)) {
+    if (!/^\d+(?:-\d+)?$/.test(part)) continue;
+    const [start, end = start] = part.split("-").map(Number);
+    if (start < 1 || end > 4094 || start > end) continue;
+    for (let value = start; value <= end; value++) result.add(String(value));
+    if (result.size === 4094) break;
+  }
+  return [...result];
 }
 
 function getDhcpPool(node, name) {
@@ -1701,6 +1716,12 @@ function getDhcpPool(node, name) {
     node.dhcpPools.push(pool);
   }
   return pool;
+}
+
+function setPoolNetwork(pool, line) {
+  const [, network, maskOrPrefix, mask] = line.split(/\s+/);
+  pool.network = network || "";
+  pool.mask = (/^mask$/i.test(maskOrPrefix) ? mask : maskOrPrefix) || "";
 }
 
 function getLocalUser(node, name) {
@@ -1722,25 +1743,41 @@ function getUserInterface(node, name) {
 }
 
 function ensureAclStore(node) {
-  node.acls = node.acls && typeof node.acls === "object" && !Array.isArray(node.acls) ? node.acls : {};
-  if (Array.isArray(node.aclRules) && node.aclRules.length && !node.acls["3000"]) {
-    node.acls["3000"] = {
-      id: "3000",
-      rules: node.aclRules.map((raw, index) => parseAclRule(raw, (index + 1) * 5)).filter(Boolean)
-    };
+  if (!node.acls || typeof node.acls !== "object" || Array.isArray(node.acls)) node.acls = {};
+  if (Object.getPrototypeOf(node.acls) !== null) node.acls = Object.assign(Object.create(null), node.acls);
+  // 旧存档的 aclRules 只迁移一次。它也曾是最后一次编辑的 ACL 的镜像，不能反复当成 3000 恢复。
+  if (Array.isArray(node.aclRules) && node.aclRules.length && !Object.keys(node.acls).length) {
+    node.acls["3000"] = { id: "3000", rules: node.aclRules };
   }
-  Object.values(node.acls).forEach((acl) => {
-    acl.rules = Array.isArray(acl.rules) ? acl.rules.map((rule, index) => ({
-      seq: Number(rule.seq) || (index + 1) * 5,
-      action: rule.action || parseAclRule(rule.raw || "")?.action || "permit",
-      protocol: rule.protocol || parseAclRule(rule.raw || "")?.protocol || "ip",
-      source: rule.source || parseAclRule(rule.raw || "")?.source || "any",
-      sourceWildcard: rule.sourceWildcard || parseAclRule(rule.raw || "")?.sourceWildcard || "",
-      destination: rule.destination || parseAclRule(rule.raw || "")?.destination || "any",
-      destinationWildcard: rule.destinationWildcard || parseAclRule(rule.raw || "")?.destinationWildcard || "",
-      raw: rule.raw || formatAclRule(rule),
-      matches: Number(rule.matches) || 0
-    })) : [];
+  delete node.aclRules;
+  Object.entries(node.acls).forEach(([id, acl]) => {
+    if (!acl || typeof acl !== "object" || Array.isArray(acl)) {
+      delete node.acls[id];
+      return;
+    }
+    acl.id = id;
+    if (!Array.isArray(acl.rules)) acl.rules = [];
+    acl.rules = acl.rules.map((rule, index) => {
+      const fallback = (index + 1) * 5;
+      if (typeof rule === "string") return parseAclRule(rule, fallback);
+      if (!rule || typeof rule !== "object") return null;
+      // v1.1.0 可能只有 raw 仍保留端口和 ICMP 类型；完整规则不要反复解析或丢失计数。
+      const parsed = rule.raw && ["seq", "action", "protocol", "source", "sourceWildcard", "destination", "destinationWildcard", "sourcePort", "destinationPort", "icmpType"]
+        .some((key) => rule[key] == null) ? parseAclRule(rule.raw, fallback) : null;
+      rule.seq = rule.seq != null && Number.isInteger(Number(rule.seq)) ? Number(rule.seq) : parsed?.seq ?? fallback;
+      rule.action ||= parsed?.action;
+      if (!["permit", "deny"].includes(rule.action)) return null;
+      rule.protocol ||= parsed?.protocol || "ip";
+      rule.source ||= parsed?.source || "any";
+      rule.destination ||= parsed?.destination || "any";
+      for (const key of ["sourceWildcard", "destinationWildcard", "sourcePort", "destinationPort", "icmpType"]) {
+        rule[key] ??= parsed?.[key] ?? "";
+      }
+      rule.icmpType = String(rule.icmpType);
+      rule.raw ||= formatAclRule(rule);
+      rule.matches = Number(rule.matches) || 0;
+      return rule;
+    }).filter(Boolean);
   });
   return node.acls;
 }
@@ -1767,7 +1804,7 @@ function parseAclRule(cmd, fallbackSeq = 5) {
   const action = parts[index++]?.toLowerCase();
   const protocol = parts[index++]?.toLowerCase() || "ip";
   if (!["permit", "deny"].includes(action)) return null;
-  const rule = { seq, action, protocol, source: "any", sourceWildcard: "", sourcePort: "", destination: "any", destinationWildcard: "", destinationPort: "", icmpType: "", raw: String(cmd).trim() };
+  const rule = { seq, action, protocol, source: "any", sourceWildcard: "", sourcePort: "", destination: "any", destinationWildcard: "", destinationPort: "", icmpType: "", matches: 0, raw: String(cmd).trim() };
   while (index < parts.length) {
     const token = parts[index]?.toLowerCase();
     if (token === "source") {
@@ -1874,8 +1911,19 @@ function parseAclCounterTarget(lower) {
 function applyAclCliCommand(node, view, cmd, lower) {
   ensureAclStore(node);
   if (lower.startsWith("undo acl ")) {
-    const id = lower.replace(/^undo\s+acl\s+(number\s+)?/, "").trim();
+    const id = cmd.replace(/^undo\s+acl\s+(number\s+)?/i, "").trim();
     delete node.acls[id];
+    // 去掉悬空引用，否则回读 traffic-filter 时会再次创建空规则表。
+    for (const iface of node.interfaces || []) {
+      for (const direction of ["inbound", "outbound"]) {
+        if (iface.trafficFilters?.[direction] === id) delete iface.trafficFilters[direction];
+      }
+    }
+    if (view.mode === "acl" && view.acl === id) {
+      view.mode = "system";
+      view.acl = null;
+    }
+    node.protocols.ACL = Boolean(Object.keys(node.acls).length);
     return { handled: true };
   }
   if (/^acl(\s+number)?\s+/.test(lower)) {
@@ -1889,12 +1937,11 @@ function applyAclCliCommand(node, view, cmd, lower) {
   }
   if (view.mode === "acl" && lower.startsWith("rule ")) {
     const acl = getAcl(node, view.acl || "3000");
-    const rule = parseAclRule(cmd, (acl.rules.length + 1) * 5);
+    const rule = parseAclRule(cmd, acl.rules.reduce((max, item) => Math.max(max, item.seq), 0) + 5);
     if (!rule) return { handled: true, error: "Error: invalid ACL rule." };
     acl.rules = acl.rules.filter((item) => item.seq !== rule.seq);
     acl.rules.push(rule);
     acl.rules.sort((a, b) => a.seq - b.seq);
-    node.aclRules = acl.rules.map(formatAclRule);
     node.protocols.ACL = true;
     return { handled: true };
   }
@@ -1903,15 +1950,14 @@ function applyAclCliCommand(node, view, cmd, lower) {
     const seq = Number(lower.split(/\s+/)[2]);
     if (!Number.isFinite(seq)) return { handled: true, error: "Error: ACL rule number is required." };
     acl.rules = acl.rules.filter((rule) => rule.seq !== seq);
-    node.aclRules = acl.rules.map(formatAclRule);
     return { handled: true };
   }
   if (view.mode === "interface" && lower.startsWith("traffic-filter ")) {
-    const match = lower.match(/^traffic-filter\s+(inbound|outbound)\s+acl\s+([A-Za-z0-9_-]+)/);
+    const match = cmd.match(/^traffic-filter\s+(inbound|outbound)\s+acl\s+([A-Za-z0-9_-]+)/i);
     if (!match) return { handled: true, error: "Error: usage traffic-filter inbound|outbound acl <number>." };
     const iface = findInterfaceByName(node, view.iface);
     iface.trafficFilters = iface.trafficFilters || {};
-    iface.trafficFilters[match[1]] = match[2];
+    iface.trafficFilters[match[1].toLowerCase()] = match[2];
     getAcl(node, match[2]);
     node.protocols.ACL = true;
     return { handled: true };
@@ -2595,6 +2641,10 @@ function endpointReachabilityStatus(sourceId, destId, flow = {}) {
   if (!state.running) return { ok: false, path: [], reason: "仿真未运行" };
   if (!source?.running) return { ok: false, path: [], reason: "源设备未启动" };
   if (!dest?.running) return { ok: false, path: [], reason: "目的设备未启动" };
+  if (!normalizedFlow.sourceIp || !normalizedFlow.destIp) {
+    const missing = !normalizedFlow.sourceIp ? source : dest;
+    return { ok: false, path: [], reason: `${missing.name} 未配置 IP 地址` };
+  }
 
   const routedPath = findPath(sourceId, destId, normalizedFlow);
   const trafficPath = routedPath.length ? routedPath : findTrafficPath(sourceId, destId);
@@ -2608,8 +2658,11 @@ function endpointReachabilityStatus(sourceId, destId, flow = {}) {
     };
   }
 
-  const forwardRouteReason = routeFailureReason(trafficPath, normalizedFlow);
-  if (forwardRouteReason) return { ok: false, path: trafficPath, reason: forwardRouteReason };
+  // 未选中可路由路径时，物理/链路路径只用于诊断，不能当作成功转发的依据。
+  if (!routedPath.length) {
+    const reason = routeFailureReason(trafficPath, normalizedFlow) || "没有可用的转发路径";
+    return { ok: false, path: trafficPath, reason };
+  }
 
   const forwardBlocked = aclBlocksPath(source, dest, trafficPath, normalizedFlow, { count: Boolean(flow.countAcl) });
   if (forwardBlocked) return { ok: false, path: trafficPath, reason: formatAclBlockReason(forwardBlocked) };
@@ -2659,7 +2712,7 @@ function aclBlocksPath(source, dest, path, flow = {}, options = {}) {
 function interfaceToward(node, peerId) {
   const link = linkBetween(node.id, peerId, linkUsableForTraffic);
   if (!link) return null;
-  return findInterfaceByName(node, link.a === node.id ? link.aPort : link.bPort);
+  return findExistingInterface(node, link.a === node.id ? link.aPort : link.bPort);
 }
 
 function evaluateAcl(node, aclId, sourceIp, destIp, flow = {}) {
@@ -2691,6 +2744,7 @@ function aclProtocolMatches(rule, flow = {}) {
 function aclPortMatches(rulePort, flowPort) {
   if (!rulePort) return true;
   const fp = normalizeAclPort(flowPort || "");
+  if (!fp) return false; // 未建模的端口不是数值 0，不能误命中 lt/range。
   if (rulePort && typeof rulePort === "object") {
     if (rulePort.op === "range") { const lo = Number(rulePort.lo), hi = Number(rulePort.hi), v = Number(fp); return v >= lo && v <= hi; }
     if (rulePort.op === "gt") return Number(fp) > Number(rulePort.port);
@@ -2703,7 +2757,7 @@ function aclPortMatches(rulePort, flowPort) {
 function aclIcmpTypeMatches(rule, flow = {}) {
   if (!rule.icmpType) return true;
   const map = { "8": "echo", "0": "echo-reply", "3": "unreachable", "11": "time-exceeded", "13": "timestamp-request", "14": "timestamp-reply" };
-  const norm = (v) => String(v || "").toLowerCase();
+  const norm = (v) => String(v ?? "").toLowerCase();
   const ruleType = map[norm(rule.icmpType)] || norm(rule.icmpType);
   const flowType = map[norm(flow.icmpType)] || norm(flow.icmpType);
   return ruleType === flowType;
@@ -3212,19 +3266,25 @@ function portRow(port, index) {
 
 function bindNodeInspector(node) {
   $("nodeName").addEventListener("input", (e) => {
+    const before = node.rawConfig && buildStructuredConfig(node);
     node.name = e.target.value || node.name;
+    syncEditedConfig(node, before);
     renderDevices();
     renderConfig();
     updatePrompt();
   });
   $("nodeIp").addEventListener("change", (e) => {
+    const before = node.rawConfig && buildStructuredConfig(node);
     const iface = node.interfaces.find((i) => i.ip) || node.interfaces[0];
     iface.ip = e.target.value.trim();
+    syncEditedConfig(node, before);
     renderAll();
   });
   $("nodeMask").addEventListener("change", (e) => {
+    const before = node.rawConfig && buildStructuredConfig(node);
     const iface = node.interfaces.find((i) => i.ip) || node.interfaces[0];
     iface.mask = e.target.value.trim();
+    syncEditedConfig(node, before);
     renderAll();
   });
   $("nodeNotes").addEventListener("change", (e) => {
@@ -3244,8 +3304,10 @@ function bindNodeInspector(node) {
   $("deleteNode").addEventListener("click", () => deleteNode(node.id));
   document.querySelectorAll("[data-port]").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const before = node.rawConfig && buildStructuredConfig(node);
       const port = node.interfaces[Number(btn.dataset.port)];
       port.status = port.status === "up" ? "down" : "up";
+      syncEditedConfig(node, before);
       log("info", "IFACE", `${node.name} ${port.name} ${port.status}`);
       renderAll();
     });
@@ -3360,12 +3422,104 @@ function bindAnnotationInspector(note) {
 
 function renderConfig() {
   const selectedNode = state.selected?.kind === "node" ? getNode(state.selected.id) : null;
+  if (state.cliNodeId !== selectedNode?.id) resetCliView(selectedNode?.id);
   $("configEditor").value = selectedNode ? buildConfig(selectedNode) : buildTopologyConfig();
   updatePrompt();
 }
 
 function buildConfig(node) {
-  if (node.rawConfig) return node.rawConfig;
+  return node.rawConfig || buildStructuredConfig(node);
+}
+
+// 按视图和命令分组，便于将已建模字段的变化写回原文，而不重建未涉及的配置段。
+function indexConfigFields(text) {
+  const lines = text.split(/\r?\n/);
+  const fields = new Map(), headings = new Map();
+  let section = "", seq = 0;
+  lines.forEach((raw, index) => {
+    const line = normalizeConfigLine(raw).replace(/\s+/g, " ");
+    if (!line) return;
+    if (/^(?:#|quit$|return$)/i.test(line)) {
+      section = "";
+      return;
+    }
+    const command = line.toLowerCase();
+    let key = command;
+    if (/^(interface |ip pool |user-interface |acl |aaa$|ospf(?: \d+)?(?: router-id \S+)?$)/.test(command)) {
+      if (command.startsWith("interface ")) section = `interface ${normalizeInterfaceName(line.slice(10))}`;
+      else if (command.startsWith("acl ")) section = `acl ${parseAclNumber(line)}`;
+      else if (command.startsWith("ospf")) section = "ospf";
+      else section = line;
+      headings.set(section, index);
+      key = "@";
+      seq = 0;
+    } else if (/^(sysname |ip route-static |vlan (?:batch |\d)|dhcp enable$|bpdu enable$)/.test(command)) {
+      section = "";
+      if (command.startsWith("sysname ")) key = "sysname";
+      if (command.startsWith("vlan ")) key = "vlan";
+    } else if (section.startsWith("interface ")) {
+      key = command.match(/^(?:ip address|description|port default vlan|port link-type|port trunk allow-pass vlan|traffic-filter (?:inbound|outbound)|ospf enable|dot1q termination vid|dhcp select|vrrp vrid|eth-trunk|link-protocol)\b/)?.[0] || command;
+      if (/^(?:undo )?shutdown$/.test(command)) key = "shutdown";
+    } else if (section.startsWith("acl ") && command.startsWith("rule ")) {
+      const number = command.match(/^rule (\d+) /)?.[1];
+      const id = number === undefined ? seq + 5 : Number(number);
+      seq = Math.max(seq, id);
+      key = `rule ${id}`;
+    } else if (section === "ospf" && /^(area|network) /.test(command)) key = "areas";
+    else if (section.startsWith("ip pool ")) key = command.split(" ")[0];
+    else if (section.startsWith("user-interface ") && command.startsWith("authentication-mode ")) key = "authentication-mode";
+    else if (section === "aaa" && command.startsWith("local-user ")) key = line.split(" ").slice(0, 3).join(" ");
+    const id = `${section}\t${key}`;
+    if (!fields.has(id)) fields.set(id, { section, indices: [], values: [] });
+    const field = fields.get(id);
+    field.indices.push(index);
+    field.values.push(raw);
+  });
+  return { lines, fields, headings };
+}
+
+function syncEditedConfig(node, before) {
+  if (!before || typeof node.rawConfig !== "string") return;
+  const after = buildStructuredConfig(node);
+  if (before === after) return; // 只进入已有视图、查看配置等不改变导入原文。
+  const old = indexConfigFields(before), next = indexConfigFields(after), raw = indexConfigFields(node.rawConfig);
+  const removed = new Set(), insertions = new Map(), additions = new Map();
+  function append(map, key, values) {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(...values);
+  }
+  for (const id of new Set([...old.fields.keys(), ...next.fields.keys()])) {
+    const prev = old.fields.get(id), field = next.fields.get(id);
+    if (prev?.values.join("\n") === field?.values.join("\n")) continue;
+    const original = raw.fields.get(id);
+    original?.indices.forEach((i) => removed.add(i));
+    if (!field) continue;
+    const { section } = field;
+    const values = id === "\tvlan" ? [`vlan batch ${node.vlans.join(" ")}`] : field.values;
+    if (original) append(insertions, original.indices[0], values);
+    else if (raw.headings.has(section)) append(insertions, raw.headings.get(section) + 1, values);
+    else append(additions, section, values);
+  }
+  // 原文可能没有预置的物理接口；新字段必须带上所属视图，且在 return 之前写入。
+  const extra = [];
+  for (const [section, values] of additions) {
+    const heading = next.lines[next.headings.get(section)];
+    extra.push("#");
+    if (heading && values[0] !== heading) extra.push(heading);
+    extra.push(...values);
+  }
+  const end = raw.lines.findIndex((line) => /^return$/i.test(line.trim()));
+  if (extra.length) append(insertions, end < 0 ? raw.lines.length : end, [...extra, "#"]);
+  const lines = [];
+  raw.lines.forEach((line, i) => {
+    if (insertions.has(i)) lines.push(...insertions.get(i));
+    if (!removed.has(i)) lines.push(line);
+  });
+  lines.push(...(insertions.get(raw.lines.length) || []));
+  node.rawConfig = lines.join(node.rawConfig.includes("\r\n") ? "\r\n" : "\n");
+}
+
+function buildStructuredConfig(node) {
   const lines = [
     "#",
     `sysname ${node.name}`,
@@ -3393,7 +3547,7 @@ function buildConfig(node) {
       "#"
     ].filter(Boolean)),
     ...node.vlans.map((vlan) => `vlan ${vlan}\n#`),
-    ...node.ospf.areas.map((area) => `ospf ${node.ospf.process || "1"}${node.ospf.routerId ? ` router-id ${node.ospf.routerId}` : ""}\n area ${area}\n${node.ospf.networks.filter((n) => n.area === area).map((n) => `  network ${n.network} ${n.wildcard}`).join("\n")}\n#`),
+    ...ospfConfig(node.ospf),
     ...aclConfig(node),
     node.stp.enabled ? "stp enable" : "",
     node.stp.mode ? `stp mode ${node.stp.mode}` : "",
@@ -3419,6 +3573,19 @@ function buildConfig(node) {
     "return"
   ];
   return lines.join("\n");
+}
+
+function ospfConfig(ospf) {
+  const areas = new Set([...ospf.areas, ...ospf.networks.map((n) => n.area || "0")]);
+  if (!ospf.process && !ospf.routerId && !areas.size) return [];
+  const lines = [`ospf ${ospf.process || "1"}${ospf.routerId ? ` router-id ${ospf.routerId}` : ""}`];
+  for (const area of areas) {
+    lines.push(` area ${area}`);
+    for (const n of ospf.networks) {
+      if ((n.area || "0") === area) lines.push(`  network ${n.network} ${n.wildcard}`);
+    }
+  }
+  return [...lines, "#"];
 }
 
 function aclConfig(node) {
@@ -3450,9 +3617,9 @@ function buildTopologyConfig() {
 
 function protocolConfig(protocol, node) {
   const p = protocol.toUpperCase();
-  if (p === "OSPF") return ["ospf 1", " area 0.0.0.0", "  network 0.0.0.0 255.255.255.255", "#"];
+  // 进程、区域、网段和 VLAN 已由真实配置生成，协议开关不能追加示例值。
+  if (p === "OSPF" || p === "VLAN") return [];
   if (p === "RIP") return ["rip 1", " version 2", " network 10.0.0.0", "#"];
-  if (p === "VLAN") return ["vlan batch 10 20 30 100", "#"];
   if (p === "STP" || p === "MSTP") return ["stp enable", "#"];
   if (p === "NAT") return ["nat address-group 1 202.100.1.10 202.100.1.20", "#"];
   if (p === "WLAN") return [`wlan`, ` ssid-profile name ${node.name}_ssid`, "  ssid ENSP-Web", "#"];
@@ -3480,6 +3647,7 @@ function parseConfig(node, text) {
   let poolName = "";
   node.routes = [];
   node.acls = {};
+  delete node.aclRules;
   node.vlans = [];
   node.ospf = { process: "", routerId: "", areas: [], networks: [] };
   node.dhcpPools = [];
@@ -3533,6 +3701,7 @@ function parseConfig(node, text) {
       poolMode = false;
     }
     if (line.startsWith("user-interface ")) getUserInterface(node, line.slice(15).trim());
+    if (current && line.startsWith("description ")) current.desc = line.slice(12).trim();
     if (current && line.startsWith("ip address ")) {
       const [, , ip, mask] = line.split(/\s+/);
       current.ip = ip || "";
@@ -3556,15 +3725,15 @@ function parseConfig(node, text) {
       node.dhcpEnabled = true;
     }
     if (current && line.startsWith("traffic-filter ")) {
-      const match = line.toLowerCase().match(/^traffic-filter\s+(inbound|outbound)\s+acl\s+([A-Za-z0-9_-]+)/i);
+      const match = line.match(/^traffic-filter\s+(inbound|outbound)\s+acl\s+([A-Za-z0-9_-]+)/i);
       if (match) {
         current.trafficFilters = current.trafficFilters || {};
-        current.trafficFilters[match[1]] = match[2];
+        current.trafficFilters[match[1].toLowerCase()] = match[2];
         getAcl(node, match[2]);
       }
     }
     if (currentAcl && line.startsWith("rule ")) {
-      const rule = parseAclRule(line, (currentAcl.rules.length + 1) * 5);
+      const rule = parseAclRule(line, (currentAcl.rules.at(-1)?.seq || 0) + 5);
       if (rule) {
         currentAcl.rules = currentAcl.rules.filter((item) => item.seq !== rule.seq);
         currentAcl.rules.push(rule);
@@ -3596,10 +3765,12 @@ function parseConfig(node, text) {
       node.ospf.networks.push({ network, wildcard, area: ospfArea || "0" });
     }
     if (line.startsWith("rip")) node.protocols.RIP = true;
-    if (line.startsWith("vlan")) {
+    const vlanDeclaration = line.match(/^vlan\s+(?:batch\s+)?(\d.*)$/i);
+    if (vlanDeclaration) {
       node.protocols.VLAN = true;
-      const vlan = line.match(/^vlan\s+(\d+)/)?.[1];
-      if (vlan && !node.vlans.includes(vlan)) node.vlans.push(vlan);
+      for (const vlan of parseVlanList(vlanDeclaration[1])) {
+        if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
+      }
     }
     if (line.startsWith("stp")) {
       node.protocols.STP = true;
@@ -3623,12 +3794,7 @@ function parseConfig(node, text) {
       currentAcl = null;
       ospfMode = false;
     }
-    if (poolMode && line.startsWith("network ")) {
-      const parts = line.split(/\s+/);
-      const pool = getDhcpPool(node, poolName);
-      pool.network = parts[1] || "";
-      pool.mask = parts[3] || parts[2] || "";
-    }
+    if (poolMode && line.startsWith("network ")) setPoolNetwork(getDhcpPool(node, poolName), line);
     if (poolMode && line.startsWith("gateway-list ")) getDhcpPool(node, poolName).gateway = line.slice(13).trim();
     if (poolMode && line.startsWith("dns-list ")) getDhcpPool(node, poolName).dns = line.slice(9).trim();
     if (line.startsWith("local-user ")) {
@@ -3850,7 +4016,8 @@ function runCommand(cmd) {
 
 function displayCommand(lower, node) {
   if (lower === "display this") {
-    addTerminal(displayThisText(node, { mode: state.cliMode, iface: state.cliInterface, vlan: state.cliVlan, acl: state.cliAcl }));
+    addTerminal(displayThisText(node, { mode: state.cliMode, iface: state.cliInterface, vlan: state.cliVlan, acl: state.cliAcl,
+      pool: state.cliPool, area: state.cliArea, ospf: state.cliOspf, userInterface: state.cliUserInterface }));
   } else if (lower.startsWith("display interface ") || lower.startsWith("display port ")) {
     addTerminal(displayInterfaceText(node, lower.replace(/^display\s+(interface|port)\s+/, "")));
   } else if (lower === "display topology") {
@@ -3891,6 +4058,7 @@ function displayCommand(lower, node) {
 }
 
 function configureCommand(cmd, lower, node) {
+  const before = node.rawConfig && buildStructuredConfig(node);
   const aclView = { mode: state.cliMode, iface: state.cliInterface, acl: state.cliAcl };
   const aclResult = applyAclCliCommand(node, aclView, cmd, lower);
   if (aclResult.handled) {
@@ -3908,7 +4076,7 @@ function configureCommand(cmd, lower, node) {
     node.name = cmd.slice(8).trim() || node.name;
   } else if (lower.startsWith("interface ")) {
     const name = cmd.slice(10).trim();
-    const iface = node.interfaces.find((i) => i.name.toLowerCase() === name.toLowerCase());
+    const iface = findExistingInterface(node, name);
     if (!iface) return addTerminal(`Error: interface ${name} not found.`, "bad");
     state.cliMode = "interface";
     state.cliInterface = iface.name;
@@ -3958,7 +4126,7 @@ function configureCommand(cmd, lower, node) {
     if (!node.ospf.areas.includes(area)) node.ospf.areas.push(area);
     state.cliMode = "ospf-area";
     state.cliArea = area;
-  } else if (/^network\s+/.test(lower)) {
+  } else if (["ospf", "ospf-area"].includes(state.cliMode) && /^network\s+/.test(lower)) {
     const [, network, wildcard] = cmd.split(/\s+/);
     node.protocols.OSPF = true;
     node.ospf.networks.push({ network, wildcard, area: state.cliArea || "0" });
@@ -3969,10 +4137,7 @@ function configureCommand(cmd, lower, node) {
     getDhcpPool(node, state.cliPool);
     state.cliMode = "ip-pool";
   } else if (state.cliMode === "ip-pool" && lower.startsWith("network ")) {
-    const parts = cmd.split(/\s+/);
-    const pool = getDhcpPool(node, state.cliPool);
-    pool.network = parts[1] || "";
-    pool.mask = parts[3] || parts[2] || "";
+    setPoolNetwork(getDhcpPool(node, state.cliPool), cmd);
   } else if (state.cliMode === "ip-pool" && lower.startsWith("gateway-list ")) {
     getDhcpPool(node, state.cliPool).gateway = cmd.slice(13).trim();
   } else if (state.cliMode === "ip-pool" && lower.startsWith("dns-list ")) {
@@ -3996,7 +4161,8 @@ function configureCommand(cmd, lower, node) {
       if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
     });
   } else if (/^vlan\s+\d+/.test(lower)) {
-    const vlan = cmd.split(/\s+/)[1];
+    const [vlan] = parseVlanList(cmd.split(/\s+/)[1]);
+    if (!vlan) return addTerminal("Error: VLAN ID must be between 1 and 4094.", "bad");
     node.protocols.VLAN = true;
     if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
     state.cliMode = "vlan";
@@ -4021,6 +4187,7 @@ function configureCommand(cmd, lower, node) {
     addTerminal("Error: incomplete or unknown command.", "bad");
     return;
   }
+  syncEditedConfig(node, before);
   addTerminal("Info: command executed successfully.", "ok");
   log("ok", "CLI", `${node.name}: ${cmd}`);
   updatePrompt();
@@ -4135,25 +4302,7 @@ function flashLinks(ids) {
 }
 
 function findPath(sourceId, destId, options = {}) {
-  const queue = [[sourceId]];
-  let physicalFallback = [];
-  while (queue.length) {
-    const path = queue.shift();
-    const last = path[path.length - 1];
-    if (last === destId) {
-      if (routeAllowsPath(path, options)) return path;
-      physicalFallback = physicalFallback.length ? physicalFallback : path;
-      continue;
-    }
-    linksOf(last, linkUsableForTraffic).forEach((link) => {
-      const next = link.a === last ? link.b : link.a;
-      const node = getNode(next);
-      if (node?.running && pathCanVisit(path, next, node) && path.length <= state.nodes.length * 2) {
-        queue.push(path.concat(next));
-      }
-    });
-  }
-  return physicalFallback.length && !hasIpRoutingContext(physicalFallback, options.sourceIp, options.destIp) ? physicalFallback : [];
+  return findPathByLinkPredicate(sourceId, destId, linkUsableForTraffic, (path) => !routeFailureReason(path, options));
 }
 
 function findTrafficPath(sourceId, destId) {
@@ -4164,19 +4313,24 @@ function findPhysicalPath(sourceId, destId) {
   return findPathByLinkPredicate(sourceId, destId, (link) => linkEffectiveStatus(link) === "up");
 }
 
-function findPathByLinkPredicate(sourceId, destId, predicate) {
+function findPathByLinkPredicate(sourceId, destId, predicate, accept = null) {
   if (!sourceId || !destId) return [];
   const queue = [[sourceId]];
-  while (queue.length) {
-    const path = queue.shift();
+  const seen = new Set([sourceId]);
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const path = queue[cursor];
     const last = path[path.length - 1];
-    if (last === destId) return path;
+    if (last === destId) {
+      if (!accept || accept(path)) return path;
+      continue;
+    }
+    if (path.length > 1 && isEndpointNode(getNode(last))) continue;
     linksOf(last, predicate).forEach((link) => {
       const next = link.a === last ? link.b : link.a;
       const node = getNode(next);
-      if (node?.running && pathCanVisit(path, next, node) && path.length <= state.nodes.length * 2) {
-        queue.push(path.concat(next));
-      }
+      if (!node?.running || (accept ? !pathCanVisit(path, next, node) : seen.has(next))) return;
+      seen.add(next);
+      queue.push(path.concat(next));
     });
   }
   return [];
@@ -4195,9 +4349,11 @@ function firstTrafficBlock(path = []) {
 }
 
 function pathCanVisit(path, nextId, node) {
-  const visits = path.filter((id) => id === nextId).length;
-  const maxVisits = ["switch", "hub"].includes(node?.type) ? 2 : 1;
-  return visits < maxVisits;
+  const previous = path.lastIndexOf(nextId);
+  if (previous < 0) return true;
+  // 单臂路由可以在经过三层设备之后再次经过同一交换机，二层环路则不行。
+  return ["switch", "hub"].includes(node.type) && path.indexOf(nextId) === previous
+    && path.slice(previous + 1).some((id) => isRoutingNode(getNode(id)));
 }
 
 function linkUsableForTraffic(link) {
@@ -4224,28 +4380,44 @@ function linkDiagnostic(link) {
 function formatAllowedVlans(iface, node) {
   if (!iface) return "Auto";
   const vlans = [...interfaceAllowedVlans(iface, node)];
-  if (!vlans.length || vlans.includes("*")) return "all";
+  if (!vlans.length) return "无";
+  if (vlans.includes("*")) return "all";
   return vlans.join(",");
 }
 
 function linkVlanCompatible(link) {
+  return linkVlans(link).size > 0;
+}
+
+function commonVlans(left, right) {
+  if (left.has("*")) return right;
+  if (right.has("*")) return left;
+  return new Set([...left].filter((vlan) => right.has(vlan)));
+}
+
+function linkVlans(link) {
   const a = getNode(link.a);
   const b = getNode(link.b);
   const aIface = a ? findExistingInterface(a, link.aPort) : null;
   const bIface = b ? findExistingInterface(b, link.bPort) : null;
-  if (!aIface || !bIface) return true;
+  if (!aIface || !bIface) return new Set();
   const aVlans = interfaceAllowedVlans(aIface, a);
   const bVlans = interfaceAllowedVlans(bIface, b);
-  if (aVlans.has("*") || bVlans.has("*")) return true;
-  return [...aVlans].some((vlan) => bVlans.has(vlan));
+  // 普通终端发出无标签帧，由对侧 access 口分配 VLAN，不要求 PC 手工配置标签。
+  const untagged = (node, iface) => (isEndpointNode(node) || (isRoutingNode(node) && iface.ip))
+    && !iface.dot1q && iface.linkType !== "trunk" && String(iface.vlan || "1") === "1"
+    && !node.interfaces.some((p) => p.dot1q && normalizeInterfaceName(p.name).startsWith(`${normalizeInterfaceName(iface.name)}.`));
+  const access = (node, iface) => ["switch", "l3switch"].includes(node.type) && iface.linkType !== "trunk";
+  if (untagged(a, aIface) && access(b, bIface)) return bVlans;
+  if (untagged(b, bIface) && access(a, aIface)) return aVlans;
+  return commonVlans(aVlans, bVlans);
 }
 
 function interfaceAllowedVlans(iface, node = null) {
   if (iface.dot1q) return new Set([String(iface.dot1q)]);
-  const subVlans = node?.interfaces
-    ?.filter((item) => item.name.startsWith(`${iface.name}.`) && item.dot1q)
-    .map((item) => String(item.dot1q)) || [];
-  if (subVlans.length) return new Set(subVlans);
+  const parent = `${normalizeInterfaceName(iface.name)}.`;
+  const subInterfaces = node?.interfaces?.filter((item) => item.dot1q && normalizeInterfaceName(item.name).startsWith(parent)) || [];
+  if (subInterfaces.length) return new Set(subInterfaces.filter((item) => item.status !== "down").map((item) => String(item.dot1q)));
   const linkType = String(iface.linkType || "access").toLowerCase();
   if (linkType === "trunk") {
     const allow = iface.trunkAllow || [];
@@ -4254,34 +4426,86 @@ function interfaceAllowedVlans(iface, node = null) {
   return new Set([String(iface.vlan || "1")]);
 }
 
-function routeAllowsPath(path, options = {}) {
-  if (path.length < 2) return false;
-  const source = getNode(path[0]);
-  const dest = getNode(path[path.length - 1]);
-  const sourceIp = options.sourceIp || primaryIp(source);
-  const destIp = options.destIp || primaryIp(dest);
-  if (!hasIpRoutingContext(path, sourceIp, destIp)) return true;
-  if (!sourceIp || !destIp) return true;
-  if (!endpointHasExit(source, sourceIp, destIp, path)) return false;
-  if (!endpointHasExit(dest, destIp, sourceIp, path)) return false;
-  const nodes = path.map(getNode);
-  return nodes.every((node, index) => !isRoutingNode(node) || nodeCanRouteTo(node, destIp, nodes, index));
+function activeIpInterface(iface) {
+  if (!iface || iface.status === "down" || !validIpv4(iface.ip) || !validMask(iface.mask)) return false;
+  const ip = ipToNumber(iface.ip);
+  if (ip === 0 || ip === 0xffffffff) return false;
+  const prefix = maskToPrefix(iface.mask || "24");
+  if (prefix >= 31) return true;
+  const hostMask = 0xffffffff >>> prefix;
+  const host = (ip & hostMask) >>> 0;
+  return host !== 0 && host !== hostMask;
+}
+
+// 一个二层段两端只能使用实际连接的物理口、对应的 dot1q 子接口或该 VLAN 的三层接口。
+function segmentInterfaces(node, peer, vlans) {
+  const link = linkBetween(node.id, peer.id);
+  const port = normalizeInterfaceName(link.a === node.id ? link.aPort : link.bPort);
+  return node.interfaces.filter((iface) => {
+    if (!activeIpInterface(iface)) return false;
+    const name = normalizeInterfaceName(iface.name);
+    const vlan = iface.dot1q || name.match(/^vlanif(\d+)$/)?.[1];
+    if (vlan && !vlans.has("*") && !vlans.has(String(vlan))) return false;
+    return name === port || (iface.dot1q && name.startsWith(`${port}.`)) || /^vlanif\d+$/.test(name);
+  });
+}
+
+function adjacentInterfaces(left, right) {
+  const tag = (iface) => String(iface.dot1q || normalizeInterfaceName(iface.name).match(/^vlanif(\d+)$/)?.[1] || "");
+  return left.ip !== right.ip && (!tag(left) || !tag(right) || tag(left) === tag(right))
+    && sameSubnet(left.ip, left.mask, right.ip) && sameSubnet(right.ip, right.mask, left.ip);
 }
 
 function routeFailureReason(path, options = {}) {
   if (path.length < 2) return "没有可达链路路径";
-  const source = getNode(path[0]);
-  const dest = getNode(path[path.length - 1]);
+  const nodes = path.map(getNode);
+  const source = nodes[0];
+  const dest = nodes[nodes.length - 1];
   const sourceIp = options.sourceIp || primaryIp(source);
   const destIp = options.destIp || primaryIp(dest);
-  if (!hasIpRoutingContext(path, sourceIp, destIp)) return "";
-  if (!sourceIp) return `${source?.name || "源设备"} 未配置 IP 地址`;
-  if (!destIp) return `${dest?.name || "目的设备"} 未配置 IP 地址`;
-  if (!endpointHasExit(source, sourceIp, destIp, path)) return `${source.name} 缺少可用默认网关`;
-  if (!endpointHasExit(dest, destIp, sourceIp, path)) return `${dest.name} 缺少返回网关`;
-  const nodes = path.map(getNode);
-  const failedRouter = nodes.find((node, index) => isRoutingNode(node) && !nodeCanRouteTo(node, destIp, nodes, index));
-  if (failedRouter) return `${failedRouter.name} 缺少到 ${destIp} 的直连、动态或静态路由`;
+  const src = source.interfaces.find((iface) => iface.ip === sourceIp);
+  const dst = dest.interfaces.find((iface) => iface.ip === destIp);
+  if (!activeIpInterface(src)) return `${source.name} 没有可用的源 IP 地址`;
+  if (!activeIpInterface(dst)) return `${dest.name} 没有可用的目的 IP 地址`;
+  if (sourceIp === destIp) return "源和目的 IP 地址重复";
+
+  const direct = sameSubnet(sourceIp, src.mask, destIp) && sameSubnet(destIp, dst.mask, sourceIp);
+  let start = 0;
+  let vlans = new Set(["*"]);
+  for (let i = 1; i < nodes.length; i++) {
+    const link = linkBetween(path[i - 1], path[i]);
+    if (!link) return "链路不存在";
+    vlans = commonVlans(vlans, linkVlans(link));
+    if (!vlans.size) return "二层路径没有共同放行的 VLAN";
+    const left = nodes[start];
+    const right = nodes[i];
+    if (i < nodes.length - 1) {
+      if (!isRoutingNode(right)) continue;
+      if (right.type === "l3switch" && (direct || !right.interfaces.some(activeIpInterface))) continue;
+      if (direct) return "同网段终端不在同一二层网络";
+    }
+
+    let local = segmentInterfaces(left, nodes[start + 1], vlans);
+    let remote = segmentInterfaces(right, nodes[i - 1], vlans);
+    if (!isRoutingNode(left)) local = local.filter((iface) => iface === src);
+    if (!isRoutingNode(right)) remote = remote.filter((iface) => iface === dst);
+    if (!isRoutingNode(left) && !sameSubnet(sourceIp, src.mask, destIp)) {
+      remote = remote.filter((iface) => isRoutingNode(right) && iface.ip === left.gateway && adjacentInterfaces(src, iface));
+      if (!remote.length) return `${left.name} 缺少可用默认网关`;
+    }
+    if (!isRoutingNode(right) && !sameSubnet(destIp, dst.mask, sourceIp)) {
+      local = local.filter((iface) => isRoutingNode(left) && iface.ip === right.gateway && adjacentInterfaces(iface, dst));
+      if (!local.length) return `${right.name} 缺少可用返回网关`;
+    }
+    const peers = remote.filter((peer) => local.some((iface) => adjacentInterfaces(iface, peer)));
+    if (!peers.length) return `${left.name} 与 ${right.name} 没有同 VLAN、同网段的可用接口`;
+    if (isRoutingNode(left) && !nodeCanRouteTo(left, destIp, peers, nodes, start)) {
+      return `${left.name} 缺少到 ${destIp} 的可用直连、动态或静态路由`;
+    }
+    // 只有经过有效三层转发，下一段才能重新选择 VLAN。
+    start = i;
+    vlans = new Set(["*"]);
+  }
   return "";
 }
 
@@ -4298,58 +4522,28 @@ function formatAclBlockReason(block) {
   return `ACL ${block.aclId} 在 ${block.node.name}:${block.iface?.name || "接口"} ${block.direction} 拒绝`;
 }
 
-function hasIpRoutingContext(path, sourceIp = "", destIp = "") {
-  const source = getNode(path[0]);
-  sourceIp = sourceIp || primaryIp(source);
-  destIp = destIp || primaryIp(getNode(path[path.length - 1]));
-  if (!sourceIp || !destIp) return false;
-  const sourceIface = source.interfaces?.find((iface) => iface.ip === sourceIp) || source.interfaces?.[0] || {};
-  if (sameSubnet(sourceIp, sourceIface.mask, destIp)) return false;
-  return true;
-}
-
-function endpointHasExit(node, ownIp, targetIp, path = []) {
-  if (!node || isRoutingNode(node)) return true;
-  const iface = node.interfaces?.find((item) => item.ip === ownIp) || node.interfaces?.find((item) => item.ip) || {};
-  if (sameSubnet(iface.ip, iface.mask, targetIp)) return true;
-  if (!node.gateway) return false;
-  return path
-    .map(getNode)
-    .filter(Boolean)
-    .some((candidate) => candidate.interfaces?.some((item) => item.ip === node.gateway || sameSubnet(item.ip, item.mask, node.gateway)));
-}
-
 function isRoutingNode(node) {
   return ["router", "l3switch", "firewall"].includes(node?.type);
 }
 
-function nodeCanRouteTo(node, destIp, pathNodes = [], index = 0) {
-  if (!node || !isRoutingNode(node)) return true;
-  if (node.interfaces?.some((iface) => iface.ip && sameSubnet(iface.ip, iface.mask, destIp))) return true;
+function nodeCanRouteTo(node, destIp, peers, pathNodes, index) {
+  if (peers.some((iface) => iface.ip === destIp)) return true;
   if (dynamicRouteAlongPath(node, destIp, pathNodes, index)) return true;
-  return (node.routes || []).some((route) => routeMatchesIp(route, destIp) && routeNextHopReachable(node, route, pathNodes, index));
+  // 下一跳必须是当前二层段对端的真实地址，不能仅凭位于某个直连网段就放行。
+  return (node.routes || []).some((route) => routeMatchesIp(route, destIp) && peers.some((peer) => peer.ip === route.nextHop));
 }
 
 function dynamicRouteAlongPath(node, destIp, pathNodes = [], index = 0) {
   const protocol = ["OSPF", "RIP", "ISIS", "BGP"].find((name) => node.protocols?.[name]);
   if (!protocol) return false;
-  const routed = pathNodes.slice(index).filter(isRoutingNode);
+  const routed = pathNodes.slice(index).filter((item) => isRoutingNode(item) && item.interfaces.some(activeIpInterface));
   if (!routed.length || !routed.every((item) => item.protocols?.[protocol])) return false;
-  return routed.some((item) => item.interfaces?.some((iface) => iface.ip && sameSubnet(iface.ip, iface.mask, destIp)));
+  return routed.some((item) => item.interfaces.some((iface) => activeIpInterface(iface) && sameSubnet(iface.ip, iface.mask, destIp)));
 }
 
 function routeMatchesIp(route, ip) {
   if (!route?.dest || !route?.mask) return false;
   return ipInNetwork(ip, route.dest, route.mask);
-}
-
-function routeNextHopReachable(node, route, pathNodes = [], index = 0) {
-  if (!route?.nextHop || route.nextHop === "0.0.0.0") return true;
-  const connected = node.interfaces?.some((iface) => iface.ip && sameSubnet(iface.ip, iface.mask, route.nextHop));
-  if (!connected) return false;
-  const downstream = pathNodes.slice(index + 1);
-  if (!downstream.length) return true;
-  return downstream.some((candidate) => candidate?.interfaces?.some((iface) => iface.ip === route.nextHop || sameSubnet(iface.ip, iface.mask, route.nextHop)));
 }
 
 function startSimulation() {
@@ -4400,7 +4594,36 @@ function syncSimulationStateFromDevices() {
   $("stateBadge").classList.toggle("running", state.running);
 }
 
+function resetCliView(nodeId) {
+  state.cliNodeId = nodeId;
+  state.cliMode = "user";
+  state.cliInterface = state.cliVlan = state.cliOspf = state.cliArea = state.cliAcl = null;
+  state.cliPool = state.cliUserInterface = null;
+}
+
+function resetDeviceSession() {
+  // 切换项目时即使新设备恰好同 ID，旧窗口的回调也不能继续编辑旧对象。
+  document.querySelectorAll("[data-endpoint-window], [data-vrp-window]").forEach((win) => win.remove());
+  resetCliView();
+  state.pendingLink = state.pendingPing = state.contextPingSource = null;
+}
+
 function loadTemplate(name) {
+  const title = {
+    campus: "EnterpriseCampus.lab",
+    datacenter: "DataCenter.lab",
+    wlan: "WLAN.lab",
+    empty: "Untitled.lab",
+    "lab-ospf": "OSPF实验.lab",
+    "lab-acl": "ACL实验.lab",
+    "lab-trunk-stick": "Trunk和单臂路由实验.lab",
+    "lab-static": "静态路由实验.lab"
+  }[name] || "Untitled.lab";
+  // addDevice 会触发历史快照和自动保存，必须在构建拓扑之前切换项目身份。
+  state.project = newProject(title);
+  resetDeviceSession();
+  state.events = [];
+  updateProjectTitle();
   state.nodes = [];
   state.links = [];
   state.annotations = [];
@@ -4409,8 +4632,6 @@ function loadTemplate(name) {
   state.multiSelected = [];
   state.multiAnnotations = [];
   flashingLinks.clear();
-  state.pendingLink = null;
-  state.pendingPing = null;
   state.counters = { node: 1, link: 1, packet: 1, text: 1 };
   if (name === "empty") {
     log("info", "TEMPLATE", "创建空白拓扑");
@@ -4427,9 +4648,20 @@ function loadTemplate(name) {
     const ar = add("router", 950, 335, { name: "AR_Border", protocols: { ...defaultProtocols("router"), OSPF: true, NAT: true } });
     const fw = add("firewall", 1210, 335, { name: "USG_FW", protocols: { ...defaultProtocols("firewall"), NAT: true, ACL: true } });
     const sv = add("server", 690, 545, { name: "Server1" });
-    pc1.interfaces[0].ip = "192.168.10.10"; pc1.interfaces[0].mask = "24"; pc1.interfaces[0].vlan = "10";
-    pc2.interfaces[0].ip = "192.168.20.10"; pc2.interfaces[0].mask = "24"; pc2.interfaces[0].vlan = "20";
-    sv.interfaces[0].ip = "10.10.100.10"; sv.interfaces[0].mask = "24"; sv.interfaces[0].vlan = "100";
+    sw.protocols.VLAN = true;
+    sw.vlans = ["10", "20"];
+    core.vlans = ["10", "20", "100"];
+    sw.interfaces[0].vlan = "10";
+    sw.interfaces[1].vlan = "20";
+    core.interfaces[2].vlan = "100";
+    for (const port of [sw.interfaces[2], core.interfaces[0]]) {
+      Object.assign(port, { linkType: "trunk", trunkAllow: ["10", "20"] });
+    }
+    for (const [host, vlan, prefix] of [[pc1, "10", "192.168.10"], [pc2, "20", "192.168.20"], [sv, "100", "10.10.100"]]) {
+      setIp(host, "Ethernet0/0/1", `${prefix}.10`);
+      host.gateway = `${prefix}.1`;
+      setIp(core, `Vlanif${vlan}`, host.gateway);
+    }
     addLink(pc1.id, sw.id); addLink(pc2.id, sw.id); addLink(sw.id, core.id); addLink(core.id, ar.id); addLink(ar.id, fw.id); addLink(core.id, sv.id);
   }
   if (name === "datacenter") {
@@ -4455,7 +4687,6 @@ function loadTemplate(name) {
     addLink(cloud.id, ar.id); addLink(ar.id, ac.id); addLink(ac.id, sw.id); addLink(sw.id, ap1.id); addLink(sw.id, ap2.id); addLink(sw.id, pc.id);
   }
   if (name === "lab-ospf") {
-    state.project.name = "OSPF实验.lab";
     state.stage = normalizeStageSize({ width: 2200, height: 1300 });
     const pc1 = add("pc", 120, 260, { name: "PC_A" });
     const pc2 = add("pc", 1780, 260, { name: "PC_B" });
@@ -4480,7 +4711,6 @@ function loadTemplate(name) {
     addLink(r3.id, pc2.id, { aPort: "GE0/0/1", bPort: "Ethernet0/0/1", cable: "Copper" });
   }
   if (name === "lab-acl") {
-    state.project.name = "ACL实验.lab";
     state.stage = normalizeStageSize({ width: 2000, height: 1200 });
     const pcAllow = add("pc", 120, 220, { name: "PC_Allow" });
     const pcBlock = add("pc", 120, 420, { name: "PC_Block" });
@@ -4497,11 +4727,10 @@ function loadTemplate(name) {
     ensureAclStore(ar);
     findInterfaceByName(ar, "GE0/0/1").trafficFilters = { outbound: "3000" };
     addLink(pcAllow.id, sw.id, { cable: "Copper" }); addLink(pcBlock.id, sw.id, { cable: "Copper" });
-    addLink(sw.id, ar.id, { aPort: "GE0/0/1", bPort: "GE0/0/0", cable: "Copper" });
+    addLink(sw.id, ar.id, { aPort: "GE0/0/3", bPort: "GE0/0/0", cable: "Copper" });
     addLink(ar.id, server.id, { aPort: "GE0/0/1", bPort: "Ethernet0/0/1", cable: "Copper" });
   }
   if (name === "lab-trunk-stick") {
-    state.project.name = "Trunk和单臂路由实验.lab";
     state.stage = normalizeStageSize({ width: 1900, height: 1200 });
     const pc10 = add("pc", 120, 210, { name: "PC_VLAN10" });
     const pc20 = add("pc", 120, 430, { name: "PC_VLAN20" });
@@ -4522,7 +4751,6 @@ function loadTemplate(name) {
     addLink(sw.id, ar.id, { aPort: "GE0/0/3", bPort: "GE0/0/0", cable: "Copper" });
   }
   if (name === "lab-static") {
-    state.project.name = "静态路由实验.lab";
     state.stage = normalizeStageSize({ width: 2100, height: 1200 });
     const pc1 = add("pc", 120, 320, { name: "PC_Left" });
     const r1 = add("router", 430, 320, { name: "AR_Left", protocols: { ...defaultProtocols("router"), Static: true } });
@@ -5188,6 +5416,10 @@ function writeSavedProjects(projects) {
   return evicted;
 }
 
+function newProject(name) {
+  return { id: slugId(name), name, createdAt: new Date().toISOString(), updatedAt: "" };
+}
+
 function saveProject() {
   state.project.name = $("projectNameInput")?.value?.trim() || state.project.name || "Untitled.lab";
   state.project.id = state.project.id || slugId(state.project.name);
@@ -5215,17 +5447,15 @@ function saveProject() {
     log("bad", "SAVE", `Project save failed: ${error?.message || error}`);
     return;
   }
-  if (evicted > 0) toast(`存储空间不足，已移除 ${evicted} 个最旧的历史项目。`);
   updateProjectTitle("Saved");
-  toast("项目已持久化保存。");
+  toast(evicted > 0 ? `项目已保存。因存储空间或数量限制，已移除 ${evicted} 个最旧的历史项目。` : "项目已持久化保存。");
   log("ok", "SAVE", `Project saved: ${state.project.name}`);
   renderInspector();
 }
 
 function saveProjectCopy() {
-  state.project.name = $("projectNameInput")?.value?.trim() || `${state.project.name || "Untitled"}.copy`;
-  state.project.id = slugId(state.project.name);
-  state.project.createdAt = new Date().toISOString();
+  const name = $("projectNameInput")?.value?.trim() || `${state.project.name || "Untitled"}.copy`;
+  state.project = newProject(name);
   saveProject();
 }
 
@@ -5275,7 +5505,7 @@ function loadSelectedProject() {
   if (!id) return toast("请先选择一个历史项目。");
   const project = savedProjects().find((p) => p.id === id);
   if (!project) return toast("没有找到该项目。");
-  hydrate(project.data);
+  hydrate({ ...project.data, project: { ...project.data.project, id: project.id } });
   log("ok", "LOAD", `Loaded project: ${project.name}`);
   toast(`已加载 ${project.name}`);
 }
@@ -5294,92 +5524,6 @@ function updateProjectTitle(status = "") {
   const badge = $("autoSaveBadge");
   if (badge) {
     badge.textContent = status ? `${status} ${new Date(state.project.updatedAt || Date.now()).toLocaleTimeString()}` : "Auto-Save";
-  }
-}
-
-function setupIpBadge() {
-  const badge = $("currentIpBadge");
-  if (!badge) return;
-  badge.textContent = "IP ADDRESS: 点击检测（会请求外部服务）";
-  badge.title = "点击后才会向第三方 IP 检测 API 发起请求，默认不发送";
-  badge.style.cursor = "pointer";
-  badge.addEventListener("click", () => {
-    if (badge.dataset.loading === "1") return;
-    badge.dataset.loading = "1";
-    badge.textContent = "IP ADDRESS: Detecting...";
-    loadClientIp().finally(() => { delete badge.dataset.loading; });
-  });
-}
-
-async function loadClientIp() {
-  const badge = $("currentIpBadge");
-  if (!badge) return;
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-
-    // 尝试多个 IP 检测 API，提高成功率
-    const apis = [
-      "https://api.ipify.org?format=json",
-      "https://api64.ipify.org?format=json",
-      "https://ipapi.co/json/",
-      "https://api.ip.sb/ip"
-    ];
-
-    let success = false;
-
-    for (const api of apis) {
-      if (success) break;
-
-      try {
-        const response = await fetch(api, {
-          signal: controller.signal,
-          mode: 'cors',
-          cache: 'no-cache'
-        });
-
-        if (response.ok) {
-          const contentType = response.headers.get('content-type');
-
-          if (contentType && contentType.includes('application/json')) {
-            const data = await response.json();
-            const ip = data.ip || data.query || data;
-
-            if (ip && typeof ip === 'string' && /^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
-              badge.textContent = `IP ADDRESS: ${ip}`;
-              success = true;
-              break;
-            }
-          } else {
-            // 纯文本响应
-            const text = await response.text();
-            const ip = text.trim();
-
-            if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
-              badge.textContent = `IP ADDRESS: ${ip}`;
-              success = true;
-              break;
-            }
-          }
-        }
-      } catch (err) {
-        // 继续尝试下一个 API
-        continue;
-      }
-    }
-
-    clearTimeout(timer);
-
-    if (!success) {
-      badge.textContent = "IP ADDRESS: Local / Offline";
-    }
-
-  } catch (error) {
-    badge.textContent = "IP ADDRESS: Local / Offline";
-    if (window.DEBUG) {
-      console.warn('IP detection failed:', error);
-    }
   }
 }
 
@@ -5403,12 +5547,13 @@ async function exportEnsPFolder() {
     const baseName = safeFileName(cleanFileName(state.project.name || "123456")) || "123456";
     const root = await window.showDirectoryPicker({ mode: "readwrite" });
     const projectDir = root.name === baseName ? root : await root.getDirectoryHandle(baseName, { create: true });
-    await clearDirectoryHandle(projectDir);
+    await requireEmptyExportDirectory(projectDir);
     const idMap = ensureEnsPExportIds();
     scheduleAutosave(true);
     await writeTextFile(projectDir, `${baseName}.topo`, buildEnsPTopoXml(baseName, idMap));
     for (const node of state.nodes) {
       const dir = await projectDir.getDirectoryHandle(idMap.get(node.id), { create: true });
+      await requireEmptyExportDirectory(dir);
       if (["pc", "client", "server"].includes(node.type)) {
         await writeTextFile(dir, "PC.xml", buildPcXml(node));
       } else {
@@ -5426,10 +5571,10 @@ async function writeTextFile(dirHandle, fileName, text) {
   return writeBlobFile(dirHandle, fileName, new Blob([text], { type: "text/plain;charset=utf-8" }));
 }
 
-async function clearDirectoryHandle(dirHandle) {
-  if (!dirHandle.keys || !dirHandle.removeEntry) return;
-  for await (const name of dirHandle.keys()) {
-    await dirHandle.removeEntry(name, { recursive: true });
+async function requireEmptyExportDirectory(dirHandle) {
+  if (typeof dirHandle.keys !== "function") throw new Error("无法确认目标目录为空，请更换导出目录。");
+  for await (const entry of dirHandle.keys()) {
+    throw new Error(`目录“${dirHandle.name}”非空，为避免覆盖已有文件，请选择空目录或更改项目名称。`);
   }
 }
 
@@ -5630,7 +5775,10 @@ function buildPcXml(node) {
 }
 
 function enspPortIndex(node, portName) {
-  if (isEndpointNode(node)) return "0";
+  if (isEndpointNode(node) || ["cloud", "hub"].includes(node?.type)) {
+    const index = node.interfaces.findIndex((p) => normalizeInterfaceName(p.name) === normalizeInterfaceName(portName));
+    return String(Math.max(0, index));
+  }
   const match = String(portName || "").match(/(\d+)$/);
   return match ? match[1] : "0";
 }
@@ -5855,10 +6003,11 @@ async function inflateDeflateRaw(data) {
 }
 
 function decodeConfigText(bytes) {
+  // 本平台下载的 JSON、拓扑与配置为 UTF-8，先严格辨认，再兼容旧工程的 GBK。
   try {
-    return new TextDecoder("gb18030").decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    return new TextDecoder().decode(bytes);
+    return new TextDecoder("gb18030").decode(bytes);
   }
 }
 
@@ -6141,6 +6290,7 @@ function parseTextTopology(raw, fileName) {
 }
 
 function applyImportedTopology(imported, fileName) {
+  resetDeviceSession();
   state.nodes = [];
   state.links = [];
   state.annotations = [];
@@ -6150,15 +6300,8 @@ function applyImportedTopology(imported, fileName) {
   state.multiSelected = [];
   state.multiAnnotations = [];
   flashingLinks.clear();
-  state.pendingLink = null;
-  state.pendingPing = null;
   state.counters = { node: 1, link: 1, packet: 1, text: 1 };
-  state.project = {
-    id: slugId(imported.projectName || fileName),
-    name: imported.projectName || cleanFileName(fileName),
-    createdAt: new Date().toISOString(),
-    updatedAt: ""
-  };
+  state.project = newProject(imported.projectName || cleanFileName(fileName));
   const withLayout = layoutImportedNodes(imported.nodes);
   const idMap = new Map();
   withLayout.forEach((node) => {
@@ -6182,13 +6325,13 @@ function applyImportedTopology(imported, fileName) {
     if (a && b) addLink(a, b, { aPort: link.aPort, bPort: link.bPort, cable: link.cable || "Auto" });
   });
   if (Array.isArray(imported.annotations)) {
-    state.annotations = imported.annotations.map((note, index) => ({
-      id: SAFE_ID_PATTERN.test(String(note.id ?? "")) ? String(note.id) : `t${index + 1}`,
+    state.annotations = imported.annotations.map((note) => ({
+      id: note.id,
       text: String(note.text || "文本标注"),
       x: clamp(Number(note.x) || 80, 0, state.stage.width - 40),
       y: clamp(Number(note.y) || 80, 0, state.stage.height - 24)
     }));
-    state.counters.text = state.annotations.length + 1;
+    state.counters.text = restoreItemIds(state.annotations, "t");
   }
   updateProjectTitle();
   toast(`已导入拓扑：${withLayout.length} 台设备，${state.links.length} 条链路。`);
@@ -6210,49 +6353,74 @@ function serialize() {
   };
 }
 
+// 先找出稀疏 ID 的最大编号，再给缺失/重复项分配新号，避免抢占后面的合法 ID。
+// 节点、链路、标注使用带前缀的字符串；报文使用数字。
+function restoreItemIds(items, prefix, savedCounter, idMap = null) {
+  // 异常大数可能导致 ++ 不再递增，旧编号与计数器使用相同的取值范围。
+  const validNumber = (n) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+  const saved = Number(savedCounter);
+  let next = Math.max(items.length + 1, validNumber(saved) ? saved : 1);
+  const pattern = new RegExp(`^${prefix}(\\d+)$`);
+  const normalized = items.map((item) => {
+    const raw = String(item.id ?? "");
+    if (!SAFE_ID_PATTERN.test(raw)) return null;
+    const match = raw.match(pattern);
+    if (!match) return prefix ? raw : null;
+    const n = Number(match[1]);
+    if (!validNumber(n)) return null;
+    next = Math.max(next, n + 1);
+    return prefix ? raw : n;
+  });
+  const used = new Set();
+  items.forEach((item, index) => {
+    const raw = String(item.id ?? "");
+    let id = normalized[index];
+    if (id === null || used.has(id)) id = prefix ? `${prefix}${next++}` : next++;
+    used.add(id);
+    if (idMap && !idMap.has(raw)) idMap.set(raw, id);
+    item.id = id;
+  });
+  return next;
+}
+
 function hydrate(data) {
   if (!data || typeof data !== "object") throw new Error("项目数据无效");
   const project = data.project && typeof data.project === "object" ? data.project : {};
   state.project = {
     ...project,
-    id: String(project.id || "enterprise-campus"),
+    id: /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(String(project.id ?? "")) ? String(project.id) : slugId(project.name),
     name: String(project.name || "EnterpriseCampus.lab"),
     createdAt: String(project.createdAt || new Date().toISOString()),
     updatedAt: String(project.updatedAt || "")
   };
-  const idMap = new Map();
-  const usedIds = new Set();
-  state.nodes = (Array.isArray(data.nodes) ? data.nodes : []).filter((node) => node && typeof node === "object").map((node, index) => {
-    const original = String(node.id ?? "");
-    let id = SAFE_ID_PATTERN.test(original) ? original : `n${index + 1}`;
-    while (usedIds.has(id)) id = `${id}_${index + 1}`;
-    usedIds.add(id);
-    idMap.set(original, id);
-    node.id = id;
-    return migrateSavedNode(node);
-  });
-  state.stage = normalizeStageSize(data.stage);
-  state.links = (Array.isArray(data.links) ? data.links : []).filter((link) => link && typeof link === "object").map((link, index) => sanitizeLink(serializeLink(link), index, idMap));
-  rebuildLinkIndex();
-  state.annotations = (Array.isArray(data.annotations) ? data.annotations : [])
-    .filter((note) => note && typeof note === "object")
-    .map((note, index) => ({
-      ...note,
-      id: SAFE_ID_PATTERN.test(String(note.id ?? "")) ? String(note.id) : `t${index + 1}`,
-      text: String(note.text ?? ""),
-      x: finiteNumber(note.x, 80),
-      y: finiteNumber(note.y, 80)
-    }));
-  state.packets = Array.isArray(data.packets) ? data.packets.filter((p) => p && typeof p === "object").map((p, index) => ({ ...p, id: Number.isFinite(Number(p.id)) ? Number(p.id) : index + 1 })) : [];
-  state.events = Array.isArray(data.events) ? data.events.filter((e) => e && typeof e === "object") : [];
   const savedCounters = data.counters || {};
+  const idMap = new Map();
+  const rows = (list) => (Array.isArray(list) ? list : []).filter((item) => item && typeof item === "object");
+  state.nodes = rows(data.nodes).map((node) => ({ ...node }));
+  const nodeCounter = restoreItemIds(state.nodes, "n", savedCounters.node, idMap);
+  state.nodes.forEach(migrateSavedNode);
+  state.stage = normalizeStageSize(data.stage);
+  state.links = rows(data.links).map((link) => sanitizeLink(serializeLink(link), idMap));
+  rebuildLinkIndex();
+  state.annotations = rows(data.annotations).map((note) => ({
+    ...note,
+    text: String(note.text ?? ""),
+    x: finiteNumber(note.x, 80),
+    y: finiteNumber(note.y, 80)
+  }));
+  state.packets = rows(data.packets).map((packet) => ({
+    ...packet,
+    pathIds: Array.isArray(packet.pathIds) ? packet.pathIds.map((id) => idMap.get(String(id)) ?? id) : []
+  }));
+  state.events = rows(data.events);
   state.counters = {
-    node: Math.max(state.nodes.length + 1, finiteNumber(savedCounters.node, 0)),
-    link: Math.max(state.links.length + 1, finiteNumber(savedCounters.link, 0)),
-    packet: Math.max(state.packets.length + 1, finiteNumber(savedCounters.packet, 0)),
-    text: Math.max(state.annotations.length + 1, finiteNumber(savedCounters.text, 0))
+    node: nodeCounter,
+    link: restoreItemIds(state.links, "l", savedCounters.link),
+    packet: restoreItemIds(state.packets, "", savedCounters.packet),
+    text: restoreItemIds(state.annotations, "t", savedCounters.text)
   };
   state.seconds = finiteNumber(data.seconds, 0);
+  resetDeviceSession();
   state.selected = null;
   state.multiSelected = [];
   state.multiAnnotations = [];
@@ -6321,12 +6489,10 @@ function finiteNumber(value, fallback) {
   return Number.isFinite(num) ? num : fallback;
 }
 
-// 导入/加载的数据来自不可信来源：统一规范 ID 与数值字段，防止注入到 HTML 属性中
-function sanitizeLink(link, index, idMap) {
-  const id = String(link.id ?? "");
+// 端点跟随节点 ID 映射；链路自身的 ID 统一由 restoreItemIds 校验、去重。
+function sanitizeLink(link, idMap) {
   return {
     ...link,
-    id: SAFE_ID_PATTERN.test(id) ? id : `l${index + 1}`,
     a: idMap.get(String(link.a ?? "")) ?? String(link.a ?? ""),
     b: idMap.get(String(link.b ?? "")) ?? String(link.b ?? ""),
     aPort: String(link.aPort ?? ""),
@@ -6372,12 +6538,8 @@ function enabledProtocols() {
 }
 
 function freePort(node) {
-  const used = new Set();
-  linksOf(node.id).forEach((l) => {
-    if (l.a === node.id) used.add(l.aPort);
-    if (l.b === node.id) used.add(l.bPort);
-  });
-  return node.interfaces.find((p) => !used.has(p.name))?.name || node.interfaces[0]?.name || "GE0/0/0";
+  const used = usedPorts(node.id);
+  return node.interfaces.find((p) => isPhysicalPort(p) && !used.has(normalizeInterfaceName(p.name)))?.name || "";
 }
 
 function linkEffectiveStatus(link) {
@@ -6484,7 +6646,10 @@ function parseEnsPSettings(settings) {
 function enspPortName(node, indexValue) {
   const index = Number(indexValue || 0);
   if (!node) return "";
-  if (["pc", "client", "server", "cloud", "hub"].includes(node.type)) return "Ethernet0/0/1";
+  const ports = deviceInfo(node.type, node.model).ports;
+  if (isEndpointNode(node) || ["cloud", "hub"].includes(node.type)) return ports[index] || "";
+  const physical = ports.find((name) => /^(?:10|40)?GE/i.test(name) && name.endsWith(`/${index}`));
+  if (physical) return physical;
   if (["router", "l3switch", "switch", "firewall", "ac", "ap"].includes(node.type)) return `GE0/0/${index}`;
   return "";
 }
@@ -6539,8 +6704,18 @@ function sameSubnet(ip, mask, otherIp) {
   return ipInNetwork(otherIp, ip, mask || "255.255.255.0");
 }
 
+function validIpv4(ip) {
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(String(ip)) && String(ip).split(".").every((part) => Number(part) <= 255);
+}
+
+function validMask(mask) {
+  if (mask == null || mask === "") return true; // 未写掩码时沿用 /24 默认值
+  if (/^\d{1,2}$/.test(String(mask))) return Number(mask) <= 32;
+  return validIpv4(mask) && maskToDotted(maskToPrefix(mask)) === String(mask);
+}
+
 function ipInNetwork(ip, networkIp, mask) {
-  if (!/^\d+\.\d+\.\d+\.\d+$/.test(String(ip || "")) || !/^\d+\.\d+\.\d+\.\d+$/.test(String(networkIp || ""))) return false;
+  if (!validIpv4(ip) || !validIpv4(networkIp) || !validMask(mask)) return false;
   const prefix = maskToPrefix(mask || "255.255.255.0");
   const maskNum = prefix <= 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
   return (ipToNumber(ip) & maskNum) === (ipToNumber(networkIp) & maskNum);
@@ -6667,7 +6842,9 @@ function escapeHtml(text) {
 
 function slugId(text) {
   const slug = String(text || "project").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `${slug || "project"}-${Date.now().toString(36)}`;
+  // 云端 ID 最多 128 字符。只截短名称，保留完整唯一后缀，避免同毫秒或同前缀冲突。
+  const suffix = createEnsPGuid().toLowerCase();
+  return `${(slug || "project").slice(0, 127 - suffix.length)}-${suffix}`;
 }
 
 init();

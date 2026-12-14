@@ -35,8 +35,9 @@
 
   // 读取当前快照（深拷贝），采用 app.js 的 serialize
   function snapshotData() {
-    if (typeof serialize === "function") return serialize();
-    if (typeof window.serialize === "function") return window.serialize();
+    // 若鉴权后重试，仍保存点击时的内容，而不是此后编辑过的实时对象。
+    if (typeof serialize === "function") return structuredClone(serialize());
+    if (typeof window.serialize === "function") return structuredClone(window.serialize());
     throw new Error("serialize 不可用，请确保 app.js 已加载");
   }
 
@@ -72,8 +73,10 @@
     try {
       const r = await apiCall("GET", API + "/" + encodeURIComponent(id));
       if (!r || !r.data) throw new Error("云端项目为空");
-      if (typeof hydrate === "function") hydrate(r.data);
-      else if (typeof window.hydrate === "function") window.hydrate(r.data);
+      // 旧版快照可能缺失项目 ID 或与云端键不一致，重新保存应始终写回选中的项目。
+      const data = { ...r.data, project: { ...r.data.project, id } };
+      if (typeof hydrate === "function") hydrate(data);
+      else if (typeof window.hydrate === "function") window.hydrate(data);
       else throw new Error("hydrate 不可用");
       closePanel();
       if (typeof toast === "function") toast(`已从云端加载：${r.name || id}`);

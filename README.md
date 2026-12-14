@@ -5,7 +5,7 @@
 本项目旨在提供线上模拟方案尽可能解决eNSP无法在最新系统上运行的问题(指的是无法安装，各种报错等等痛点)
 ，本方案导出的文件支持直接导入到eNSP
 
-当前版本 **v1.1.0**（2026-11-09）
+当前版本 **v1.1.1**（2026-12-14）
 
 ---
 
@@ -50,7 +50,16 @@ python -m http.server 8000     # 或直接双击 index.html
 
 ---
 
-## 🆕 本次更新 · v1.1.0
+## 🆕 本次更新 · v1.1.1
+
+- 导出 eNSP 工程只写入空的目标工程目录，遇到已有内容会停止，不清空目录。可换一个空目录或修改项目名称再试。
+- 每次加载模板都会创建独立项目；再次保存已打开的历史项目仍会更新原项目。切换模板前请先保存或下载当前实验。
+- 修正单臂路由、VLAN 隔离、网关和下一跳判定，以及 ACL 端口与 ICMP 类型、DHCP 地址池和 OSPF 配置往返。
+- 新增离线回归测试：在仓库根目录使用 Node.js 22 或更高版本执行 `node tests/regression.test.mjs`，无需安装依赖。
+
+👉 [v1.1.1 变更及验证说明](docs/RELEASE-v1.1.1.md) ｜ [完整更新日志](docs/CHANGELOG.md)
+
+## 上一版本 · v1.1.0
 
 > 主题：**安全加固 + 云端版落地**。44 项修复与增强，其中 3 个高危逻辑缺陷。
 
@@ -101,7 +110,7 @@ python -m http.server 8000     # 或直接双击 index.html
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署指南：静态托管、Cloudflare Worker、KV、令牌、验证与回滚 |
 | [docs/USAGE.md](docs/USAGE.md) | 使用手册：拓扑、导入导出、终端命令、ACL、快捷键、仿真逻辑 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 更新日志（含已知遗留） |
-| [docs/RELEASE-v1.1.0.md](docs/RELEASE-v1.1.0.md) | 当前版本发行说明与文件清单 |
+| [docs/RELEASE-v1.1.1.md](docs/RELEASE-v1.1.1.md) | 当前版本变更、验证与升级说明 |
 | [docs/BUG.md](docs/BUG.md) | 逻辑审查报告（含修复状态表） |
 | [docs/README.md](docs/README.md) | 文档索引与维护约定 |
 | [cf_ver/README.md](cf_ver/README.md) | 云端版 API 与部署细节 |
@@ -112,7 +121,7 @@ python -m http.server 8000     # 或直接双击 index.html
 
 - 页面启用 `Content-Security-Policy`，脚本仅同源加载；Worker 版额外下发 `nosniff`、`Referrer-Policy`、`X-Frame-Options`、`Permissions-Policy`
 - 导入数据全部校验并转义，非法 ID / 结构直接拒绝
-- 公网 IP 检测默认关闭，只有点击顶栏 IP 徽章才会请求第三方 API
+- 顶栏显示 [GitHub 仓库地址](https://github.com/KingRaindrop/ENSP-WEB-LAB)，点击后在新标签页打开，不再调用公网 IP 检测服务
 - 云端 `/api/*` 需要 `ADMIN_TOKEN`，未配置时返回 503（fail-closed）；令牌仅通过请求头传递
 - **仓库不包含任何令牌或部署配置**：`cf_ver/wrangler.toml`、`.dev.vars`、`.wrangler/` 均已加入 `.gitignore`
 
@@ -138,11 +147,12 @@ python -m http.server 8000     # 或直接双击 index.html
 ├── app-improvements.js           增强包：Toast / 对话框 / Loading / 快捷键面板
 ├── command-autocomplete.js       VRP 命令自动补全
 ├── sample-topology.txt           文本拓扑导入示例
+├── tests/                        Node.js 离线回归测试（不依赖真实浏览器或云端 KV）
 ├── wrangler.jsonc                一键部署（Deploy to Cloudflare）用的配置
 ├── .dev.vars.example             密钥模板（真实 .dev.vars 不入库）
 ├── docs/                         文档（索引：docs/README.md）
 │   ├── DEPLOY.md · USAGE.md      部署指南 · 使用手册
-│   ├── CHANGELOG.md · RELEASE-v1.1.0.md · BUG.md
+│   ├── CHANGELOG.md · RELEASE-v1.1.1.md · BUG.md
 │   ├── enhancements/             增强包实现与集成文档
 │   └── archive/                  v1.0.0 过程性报告归档
 └── cf_ver/                       Cloudflare Worker 云端版（可选）

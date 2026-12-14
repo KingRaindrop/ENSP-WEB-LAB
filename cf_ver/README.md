@@ -120,5 +120,5 @@ Worker 对所有静态资源统一下发：
 - 静态资源由 `[assets]` 提供服务，`app.js`(约 277KB) 不会被内联进 Worker，构建快、保持原结构。
 - KV 单值上限 25MB，一般拓扑远小于此；超大项目建议仍用导出 JSON 备份。
 - `wrangler.toml` 未启用鉴权时 `/api/*` 返回 503（fail-closed），公开部署前必须设置 `ADMIN_TOKEN`。
-- 公网 IP 检测默认不发送任何请求，点击顶栏 IP 徽章后才会访问第三方检测 API（受页面 CSP 限制，仅允许 ipify/ipapi/ip.sb 四个域名）。
+- 顶栏链接在新标签页打开 [GitHub 仓库](https://github.com/KingRaindrop/ENSP-WEB-LAB)，不再调用公网 IP 检测服务。页面的 `connect-src` 仅允许同源请求。
 - `cf-sync.js` 仅做加法增强；如需纯静态托管、不要云端，可直接删 `public/cf-sync.js` 并从 `index.html` 移除其 `<script>`。
