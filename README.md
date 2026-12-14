@@ -150,6 +150,8 @@ python -m http.server 8000     # 或直接双击 index.html
 ├── tests/                        Node.js 离线回归测试（不依赖真实浏览器或云端 KV）
 ├── wrangler.jsonc                一键部署（Deploy to Cloudflare）用的配置
 ├── .dev.vars.example             密钥模板（真实 .dev.vars 不入库）
+├── LICENSE                       PolyForm Noncommercial License 1.0.0 许可证全文
+├── NOTICE                        版权与必须保留的 Required Notice 声明
 ├── docs/                         文档（索引：docs/README.md）
 │   ├── DEPLOY.md · USAGE.md      部署指南 · 使用手册
 │   ├── CHANGELOG.md · RELEASE-v1.1.1.md · BUG.md
@@ -168,4 +170,14 @@ python -m http.server 8000     # 或直接双击 index.html
 
 发现 bug 或有功能建议，欢迎提 [Issue](https://github.com/KingRaindrop/ENSP-WEB-LAB/issues)。
 
-本项目仅供学习与教学演示使用。
+---
+
+## 📄 许可证
+
+本项目采用 **[PolyForm Noncommercial License 1.0.0](LICENSE)**（SPDX：`PolyForm-Noncommercial-1.0.0`）发布。
+
+- **允许非商业用途**：个人学习、研究测试、业余项目，以及学校/教育机构、公益组织、公共科研与政府机构等任意非商业场景均可免费使用。
+- **允许二改与再分发**：可自由复制、修改、二次开发并分发衍生版本（仍限非商业用途）。
+- **保留声明**：再分发原版或二改版本时，须随附 [LICENSE](LICENSE)（或官方条款链接 `https://polyformproject.org/licenses/noncommercial/1.0.0`）及 [NOTICE](NOTICE) 中的 `Required Notice:` 声明。
+- **商业用途需另行授权**：未经版权持有人书面许可，不得用于任何商业用途；如有商业使用需求，请通过仓库 [Issue](https://github.com/KingRaindrop/ENSP-WEB-LAB/issues) 联系作者。
+- **免责声明**：本软件按“现状（AS IS）”提供，不附带任何明示或暗示的担保。
