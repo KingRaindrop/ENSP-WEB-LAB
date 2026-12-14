@@ -8,10 +8,10 @@
     "test": "node ../tests/regression.test.mjs",
     "sync": "node scripts/sync-public.mjs",
     "predev": "node scripts/sync-public.mjs",
-    "dev": "wrangler dev",
+    "dev": "wrangler dev -c wrangler.toml",
     "predeploy": "node scripts/sync-public.mjs",
-    "deploy": "wrangler deploy",
-    "tail": "wrangler tail"
+    "deploy": "wrangler deploy -c wrangler.toml",
+    "tail": "wrangler tail -c wrangler.toml"
   },
   "devDependencies": {
     "wrangler": "^3.95.0"
