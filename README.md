@@ -68,12 +68,14 @@ python -m http.server 8000     # 或直接双击 index.html
 
 ## 🆕 本次更新 · v1.1.1
 
+- **协议与转发增强**：新增 Hybrid 端口（`port hybrid pvid / untagged / tagged vlan`）、`mac-vlan`、RIP 配置视图（`[R1-rip-1]`、`version 1|2`、`undo summary`、主类 `network`、`silent-interface` 与 15 跳距离矢量学习）、`tracert` 逐跳追踪；二层寻路升级为带 `(nodeId, VLAN, tagged)` 状态的帧转发 BFS，同交换机不同 Access VLAN 严格隔离。
+- **核心实验修复**：修复 Vlanif/单臂子接口 ACL 不生效、Trunk/Hybrid `all` 撤销单 VLAN 无效、管理 VLANIF 切断二层透传、静态主路失效不切 RIP 备路、RIP/OSPF 末端物理断链不撤回、静态路由 `preference 1–255`、OSPF 区域/通配符/代价与邻接判定、双网卡 DNS 与 100% 丢包服务/Tracert 一致性、双 CLI 只读查询污染接口表及配置重读丢字段。
+- **模板与配套补齐**：数据中心与 WLAN 模板补齐可验证地址和 AP 接入；MAC/ARP 改为运行态学习（300 秒老化）；DHCP 支持基于地址池的自动取址（`ipconfig /renew` 与界面按钮）；NAT 支持多 `address-group` 与 `nat outbound` 配置、校验和导出。
 - 导出 eNSP 工程只写入空的目标工程目录，遇到已有内容会停止，不清空目录。可换一个空目录或修改项目名称再试。
 - 每次加载模板都会创建独立项目；再次保存已打开的历史项目仍会更新原项目。切换模板前请先保存或下载当前实验。
-- 修正单臂路由、VLAN 隔离、网关和下一跳判定，以及 ACL 端口与 ICMP 类型、DHCP 地址池和 OSPF 配置往返。
-- 新增离线回归测试：在仓库根目录使用 Node.js 22 或更高版本执行 `node tests/regression.test.mjs`，无需安装依赖。
+- 新增离线测试与严格诊断（Node.js 22+，无需安装运行依赖）：在根目录可分别运行 `node tests/regression.test.mjs`、`node tests/scenarios.test.mjs`、`node tests/fixes.test.mjs`、`node reports/network-audit.mjs --strict`，或在 `cf_ver/` 下执行 `npm test` 一键全跑。
 
-👉 [v1.1.1 变更及验证说明](docs/RELEASE-v1.1.1.md) ｜ [完整更新日志](docs/CHANGELOG.md)
+👉 [v1.1.1 变更及验证说明](docs/RELEASE-v1.1.1.md) ｜ [修复验证报告](reports/network-fix-report.md) ｜ [完整更新日志](docs/CHANGELOG.md)
 
 ## 上一版本 · v1.1.0
 
@@ -108,9 +110,9 @@ python -m http.server 8000     # 或直接双击 index.html
 | 模块 | 能力 |
 |---|---|
 | **拓扑编辑** | 路由器 / 交换机 / 三层交换机 / 防火墙 / AC / AP / PC / Client / Server / Cloud / Hub；拖拽、框选、多选、批量启动暂停、文本标注、画布缩放平移 |
-| **终端模拟** | PC / Client / Server 配置窗口与命令行；网络设备 VRP Console（用户 / 系统 / 接口 / VLAN / OSPF / ACL / DHCP / AAA 等视图） |
-| **协议仿真** | 静态路由、OSPF / RIP / ISIS / BGP 基础可达性、VLAN / Trunk / 单臂路由、ACL、NAT、DHCP、STP、WLAN |
-| **业务验证** | Ping（含往返 ACL 检查）、HTTP、FTP（控制 + 数据连接）、DNS 解析，报文面板可回放路径 |
+| **终端模拟** | PC / Client / Server 配置窗口与命令行（含 `ipconfig /renew`、`/release`、`tracert`、`arp -a`）；网络设备 VRP Console（用户 / 系统 / 接口 / VLAN / RIP / OSPF / ACL / DHCP / NAT / AAA 等视图） |
+| **协议仿真** | 静态路由（含 `preference` 与失效切换）、RIPv1/v2 距离矢量、OSPF（区域 / wildcard / cost / 邻接）、ISIS/BGP 基础可达性、Access/Trunk/Hybrid VLAN、MAC-VLAN、单臂路由、物理/逻辑接口 ACL、运行态 MAC/ARP、DHCP 自动取址、NAT/STP/WLAN 配置 |
+| **业务验证** | Ping（含双向 ACL 与丢包）、Tracert（跳过纯二层，逐跳显示三层入接口 IP）、HTTP、FTP（控制 + 数据通道）、DNS（支持多网卡指定地址），报文面板可回放路径 |
 | **导入导出** | JSON 项目、eNSP 工程文件夹 / ZIP（`.topo` + `PC.xml` + `vrpcfg`）、CSV、文本边列表、Mermaid / Graphviz 风格拓扑、VRP 操作记录文本 |
 | **持久化** | 自动保存、命名项目、历史项目、窗口与面板状态；可选云端同步 |
 | **命令辅助** | VRP 命令自动补全（Tab / 方向键 / 缩写展开）、`?` 快捷键帮助面板 |
@@ -127,6 +129,8 @@ python -m http.server 8000     # 或直接双击 index.html
 | [docs/USAGE.md](docs/USAGE.md) | 使用手册：拓扑、导入导出、终端命令、ACL、快捷键、仿真逻辑 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 更新日志（含已知遗留） |
 | [docs/RELEASE-v1.1.1.md](docs/RELEASE-v1.1.1.md) | 当前版本变更、验证与升级说明 |
+| [reports/network-fix-report.md](reports/network-fix-report.md) | v1.1.1 修复验证报告、兼容性边界与后续待办 |
+| [reports/network-audit.md](reports/network-audit.md) | 修复前网络实验复测基线报告（留存对照） |
 | [docs/BUG.md](docs/BUG.md) | 逻辑审查报告（含修复状态表） |
 | [docs/README.md](docs/README.md) | 文档索引与维护约定 |
 | [cf_ver/README.md](cf_ver/README.md) | 云端版 API 与部署细节 |
@@ -147,7 +151,8 @@ python -m http.server 8000     # 或直接双击 index.html
 
 - 教学 / 原型用途的**前端模拟器**，不含真实 Huawei VRP 镜像，不启动虚拟网络设备
 - 路由、ACL、DNS、HTTP、FTP、Ping 均为前端逻辑模拟，不等同真实数据平面
-- eNSP 工程解析以常见 `.topo`、`PC.xml`、`vrpcfg.cfg` 为主，特殊字段可能需继续适配
+- OSPF、STP、DHCP、NAT 与无线（AP/AC/Cloud 透传）均属教学近似实现：不模拟真实 LSA 泛洪、BPDU 选举、射频/CAPWAP 协商、DHCP Relay 或 NAT 连接跟踪数据面
+- eNSP 工程解析以常见 `.topo`、`PC.xml`、`vrpcfg.cfg` 为主，特殊字段可能需继续适配；**复杂拓扑或含 Server 服务/串口/无线的实验备份建议优先使用 JSON 导出**（已知导出待修项见 [修复验证报告](reports/network-fix-report.md)）
 - 本地文件夹选择受浏览器安全限制，无法长期持有真实绝对路径授权
 - 数据存于浏览器 `localStorage`，清理站点数据会丢失；重要实验请用「下载」导出 JSON
 
@@ -163,7 +168,8 @@ python -m http.server 8000     # 或直接双击 index.html
 ├── app-improvements.js           增强包：Toast / 对话框 / Loading / 快捷键面板
 ├── command-autocomplete.js       VRP 命令自动补全
 ├── sample-topology.txt           文本拓扑导入示例
-├── tests/                        Node.js 离线回归测试（不依赖真实浏览器或云端 KV）
+├── tests/                        Node.js 离线回归测试（regression / scenarios / fixes）
+├── reports/                      网络复测基线、严格诊断脚本与修复验证报告
 ├── wrangler.jsonc                一键部署（Deploy to Cloudflare）用的配置
 ├── .dev.vars.example             密钥模板（真实 .dev.vars 不入库）
 ├── LICENSE                       PolyForm Noncommercial License 1.0.0 许可证全文

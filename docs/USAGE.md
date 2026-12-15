@@ -160,11 +160,13 @@ display current-configuration
 display ip interface brief
 display routing-table
 display vlan
+display port vlan
 display mac-vlan
 display rip
 display rip route
 display dhcp
 display ospf peer
+display ospf routing
 display nat
 display nat address-group
 display acl
@@ -174,6 +176,7 @@ system-view
 sysname AR-Core
 interface g0/0/0
 ip address 192.168.1.1 24
+ospf cost 10
 undo shutdown
 quit
 ospf 1
