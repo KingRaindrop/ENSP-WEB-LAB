@@ -1,6 +1,6 @@
 <div align="center">
   
-<img src="docs/banner.png" alt="eNSP Web Lab" width="760" />
+<img src="docs/banner.png" alt="eNSP Web Lab" width="650" />
 
 # eNSP Web Lab
 
