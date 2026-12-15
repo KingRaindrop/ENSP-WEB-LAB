@@ -1210,12 +1210,37 @@ body.panel-resizing {
   font-family: inherit;
 }
 
-.console-typed::after {
-  content: "_";
+.console-caret {
   display: inline-block;
-  margin-left: 2px;
   color: #f8fafc;
   animation: promptBlink 1s steps(1, end) infinite;
+}
+
+.console-caret-end {
+  margin-left: 1px;
+}
+
+.console-caret-mid {
+  position: relative;
+  width: 0;
+  height: 1em;
+  vertical-align: -2px;
+}
+
+.console-caret-mid::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 0;
+  width: 2px;
+  height: 1.15em;
+  background: #f8fafc;
+}
+
+.console-selection {
+  background: rgba(59, 130, 246, 0.55);
+  color: #fff;
+  border-radius: 2px;
 }
 
 @keyframes promptBlink {
@@ -1606,6 +1631,14 @@ body.window-dragging {
   white-space: pre;
 }
 
+.pc-console-output .vrp-msg-warn {
+  color: #facc15;
+}
+
+.pc-console-output .vrp-msg-notice {
+  color: #fde68a;
+}
+
 .pc-console-form {
   position: relative;
   display: flex;
@@ -1630,6 +1663,7 @@ body.window-dragging {
 }
 
 .console-typed {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   height: 36px;
@@ -1637,7 +1671,7 @@ body.window-dragging {
   overflow: hidden;
   color: #f8fafc;
   display: block;
-  white-space: nowrap;
+  white-space: pre;
 }
 
 .pc-console-form input {

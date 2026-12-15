@@ -392,6 +392,12 @@ const CommandAutocomplete = (function() {
       inputElement.value = suggestion.text;
       hideSuggestions();
       inputElement.focus();
+      if (typeof inputElement.setSelectionRange === 'function') {
+        inputElement.setSelectionRange(suggestion.text.length, suggestion.text.length);
+      }
+      if (typeof Event === 'function' && typeof inputElement.dispatchEvent === 'function') {
+        inputElement.dispatchEvent(new Event('input', { bubbles: true }));
+      }
     }
 
     // 更新选中状态

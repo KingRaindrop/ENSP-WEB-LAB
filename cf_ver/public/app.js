@@ -1412,7 +1412,10 @@ function bindNetworkDeviceWindow(win, node) {
     if (event.key === "ArrowDown") vrpHistoryIndex = Math.min(node.vrpHistory.length, vrpHistoryIndex + 1);
     input.value = node.vrpHistory[vrpHistoryIndex] || "";
     updateEchoPrompt();
-    requestAnimationFrame(() => input.setSelectionRange(input.value.length, input.value.length));
+    requestAnimationFrame(() => {
+      input.setSelectionRange(input.value.length, input.value.length);
+      updateEchoPrompt();
+    });
   });
   win.querySelector(".window-titlebar").addEventListener("mousedown", (event) => {
     if (event.target.closest("button")) return;
@@ -3029,9 +3032,35 @@ function vrpPrompt(node, session) {
   return `<${node.name}>`;
 }
 
-function appendVrpConsole(win, text) {
+function classifyVrpConsoleLine(line) {
+  const text = String(line || "").trim();
+  if (!text) return "";
+  if (/^(?:Error:|Warning:|Unrecognized\b)/i.test(text) || /^ACL\s+\S+\s+not found\.$/i.test(text)) {
+    return "vrp-msg-warn";
+  }
+  if (/^(?:Info:|Enter system view\b|No (?:ACL|traffic-filter|matching|OSPF|peer|configuration|DHCP)\b|Routing Tables:\s*empty$|.*(?:is empty|is not configured)\.$)/i.test(text)) {
+    return "vrp-msg-notice";
+  }
+  return "";
+}
+
+function appendVrpConsole(win, text, cls = "") {
   const out = win.querySelector("[data-vrp-output]");
-  out.textContent += `${text}\n`;
+  if (!out) return;
+  const raw = String(text ?? "");
+  // 离线测试中的 mock 输出对象无 DOM nodeType，回退到纯 textContent 拼接。
+  if (out.nodeType !== 1 || typeof out.appendChild !== "function" || typeof document?.createElement !== "function") {
+    out.textContent += `${raw}\n`;
+    out.scrollTop = out.scrollHeight;
+    return;
+  }
+  raw.split("\n").forEach((line) => {
+    const span = document.createElement("span");
+    const lineCls = cls || classifyVrpConsoleLine(line);
+    if (lineCls) span.className = lineCls;
+    span.textContent = `${line}\n`;
+    out.appendChild(span);
+  });
   out.scrollTop = out.scrollHeight;
 }
 
@@ -3048,7 +3077,10 @@ function bindEndpointWindow(win, node) {
     if (event.key === "ArrowDown") pcHistoryIndex = Math.min(node.pcHistory.length, pcHistoryIndex + 1);
     input.value = node.pcHistory[pcHistoryIndex] || "";
     updateEchoPrompt();
-    requestAnimationFrame(() => input.setSelectionRange(input.value.length, input.value.length));
+    requestAnimationFrame(() => {
+      input.setSelectionRange(input.value.length, input.value.length);
+      updateEchoPrompt();
+    });
   });
   win.querySelector(".window-titlebar").addEventListener("mousedown", (event) => {
     if (event.target.closest("button")) return;
@@ -3120,14 +3152,66 @@ function bindEchoPrompt(form, promptFn) {
   const prompt = form.querySelector(".console-prompt");
   const typed = form.querySelector("[data-console-typed]");
   const input = form.querySelector("input");
-  const update = () => {
+  const render = () => {
     prompt.textContent = promptFn();
-    typed.textContent = input.value;
-    typed.scrollLeft = typed.scrollWidth;
+    const value = String(input.value || "");
+    // 离线测试 mock DOM 没有 nodeType，回退到纯文本赋值保持兼容。
+    if (typed.nodeType !== 1 || typeof document?.createElement !== "function") {
+      typed.textContent = value;
+      return;
+    }
+    const rawStart = Number.isInteger(input.selectionStart) ? input.selectionStart : value.length;
+    const rawEnd = Number.isInteger(input.selectionEnd) ? input.selectionEnd : rawStart;
+    const start = clamp(Math.min(rawStart, rawEnd), 0, value.length);
+    const end = clamp(Math.max(rawStart, rawEnd), start, value.length);
+    typed.textContent = "";
+    const addText = (text, cls = "") => {
+      if (!text) return null;
+      const span = document.createElement("span");
+      if (cls) span.className = cls;
+      span.textContent = text;
+      typed.appendChild(span);
+      return span;
+    };
+    let anchor = null;
+    addText(value.slice(0, start));
+    if (start < end) {
+      anchor = addText(value.slice(start, end), "console-selection");
+      addText(value.slice(end));
+    } else if (start < value.length) {
+      anchor = document.createElement("span");
+      anchor.className = "console-caret console-caret-mid";
+      anchor.setAttribute("aria-hidden", "true");
+      typed.appendChild(anchor);
+      addText(value.slice(start));
+    } else {
+      anchor = document.createElement("span");
+      anchor.className = "console-caret console-caret-end";
+      anchor.setAttribute("aria-hidden", "true");
+      anchor.textContent = "_";
+      typed.appendChild(anchor);
+    }
+    if (anchor && typed.clientWidth > 0) {
+      const left = anchor.offsetLeft;
+      const right = left + Math.max(anchor.offsetWidth, 8);
+      if (left < typed.scrollLeft + 8) typed.scrollLeft = Math.max(0, left - 16);
+      else if (right > typed.scrollLeft + typed.clientWidth - 8) typed.scrollLeft = right - typed.clientWidth + 16;
+    } else {
+      typed.scrollLeft = typed.scrollWidth;
+    }
   };
-  input.addEventListener("input", update);
-  update();
-  return update;
+  let rafId = 0;
+  const schedule = () => {
+    if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      render();
+    });
+  };
+  ["input", "keyup", "click", "select", "focus", "blur"].forEach((ev) => input.addEventListener(ev, render));
+  input.addEventListener("keydown", schedule);
+  render();
+  return render;
 }
 
 function endpointConfigInterface(node) {

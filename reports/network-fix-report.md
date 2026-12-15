@@ -46,7 +46,9 @@
 - 静态路由仍要求下一跳位于本机活动三层地址的同网段；物理链路失效时会剔除该静态候选，但仍有物理可达路径的黑洞静态优先行为保持不变。
 - 未验证线上 Cloudflare 部署、真实设备、抓包、VPN、邮件、802.1X 或攻击演示。
 
-## 4. 后续待办：拓扑导出评估与已知问题（暂不修复）
+## 4. 后续待办：已知问题与待优化项（暂不修复）
+
+### 4.1 拓扑导出评估与已知问题
 
 2026-12-14 对 7 套内置模板及 `Serial /31` 拓扑做了实测导出与往返导入评估，结论与待修项记录如下（本次未修改导出实现）：
 
@@ -57,6 +59,18 @@
   2. **线缆类型压扁**（`normalizeCableName`，`app.js:7719-7724`）：`Wireless` 与 `Console` 在 `.topo` 中被导出为 `Copper`，导回后 `Console` 会误变为业务链路。
   3. **Server 服务、多网卡与设备子型号丢失**（`exportEnsPFolder` / `buildPcXml` / `applyImportedTopology`，`app.js:7588-7592`、`7802-7806`、`8339`）：`server` 仅导出单口 `PC.xml`，丢弃 HTTP/FTP/DNS 服务配置（`lab-acl`、`datacenter`、`wlan` 的 Server HTTP 均丢失）；双网卡终端只导出首网卡；`applyImportedTopology` 建设备未向 `addDevice` 传入 `model`（如 `STA` 丢失 `WLAN0`）。
   4. **`.topo` XML 细节与真 eNSP 兼容差异**（`buildEnsPTopoXml` / `ensPDeviceSlots`，`app.js:7628-7706`）：XML 头声明 `encoding="UNICODE"` 但实际按 UTF-8 写入；逻辑子接口（如 `GE0/0/0.10`）被计入物理 `GE` 口数量；`Serial` 的 `sztype` 仍写为 `"Ethernet"`；链路 `down`、时延、丢包率等本模拟器参数在 `.topo` 中无对应字段。
+
+### 4.2 画布连线与链路标签排版
+
+2026-12-15 在 `datacenter`（Leaf-Spine）等交叉拓扑中确认以下纯渲染层问题，暂不改动：
+
+1. **连线未吸附到端口圆点**（`renderLinks`，`app.js:421-424`、`470-479`；`.port-dot`，`styles.css:751-774`）：连线按两设备中心 `(x + 48, y + 37)` 直连，斜线会从卡片四角斜穿、紧贴甚至压过右上角 `.status-dot` 电源灯，而四边装饰性 `.port-dot` 空置；选中态的 `.link-endpoint` 高亮圆点也埋在设备卡片正中不可见。
+2. **链路文字向右偏并被右侧设备卡片遮挡**（`app.js:457-461`；`.link-label`，`styles.css:639-646`）：SVG `<text>` 未设 `text-anchor: middle`（默认左对齐），且 `x = (x1 + x2) / 2 + 8` 继续右移，导致约 85px 宽的 `Auto 1000M 1ms` 从中点偏右伸进右侧设备卡片下方被裁切。
+3. **交叉链路标签重合叠死**：对称交叉线（如 `Leaf1 ↔ Spine2` 与 `Leaf2 ↔ Spine1`）几何中点一致，两条线标签画在完全相同坐标上相互遮盖。
+4. **可选优化梯度（待后续择一实施）**：
+   - **轻改**：端点吸附至对应方向 `.port-dot`（或同边多线分束微偏移）；`.link-label` 改为 `text-anchor: middle` 并取消 `+8` 偏右；重合中点沿线错开 `±25%`。
+   - **中改**：默认精简重复的 `Auto 1000M 1ms`（悬停/选中或异常时展示），改为在两端近设备处标注端口名（如 `G0/0/1`）与接口状态点，更接近真实 eNSP。
+   - **深改**：为平行多链路和 Leaf-Spine 交叉网引入贝塞尔曲线或正交折线与按连线数动态分布的端口锚点。
 
 ## 5. 复跑方法
 

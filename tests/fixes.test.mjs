@@ -507,3 +507,76 @@ test('配置整洁度、display port vlan、端口改 VLAN 失效旧 MAC、无 #
   lab.hydrate(legacy);
   assert.equal(Array.isArray(lab.state.nodes[0].natAddressGroups), true);
 });
+
+test('VRP Console 报错与提示类消息自动归类为黄色提示样式，且保持文本输出兼容', () => {
+  const lab = createLab();
+  assert.equal(lab.classifyVrpConsoleLine('Error: incomplete or unknown command.'), 'vrp-msg-warn');
+  assert.equal(lab.classifyVrpConsoleLine('Warning: NAT outbound inactive: ACL 3000 is missing or empty.'), 'vrp-msg-warn');
+  assert.equal(lab.classifyVrpConsoleLine('Unrecognized display command.'), 'vrp-msg-warn');
+  assert.equal(lab.classifyVrpConsoleLine('ACL 3999 not found.'), 'vrp-msg-warn');
+  assert.equal(lab.classifyVrpConsoleLine('Info: command executed successfully.'), 'vrp-msg-notice');
+  assert.equal(lab.classifyVrpConsoleLine('Enter system view, return user view with Ctrl+Z.'), 'vrp-msg-notice');
+  assert.equal(lab.classifyVrpConsoleLine('No peer found.'), 'vrp-msg-notice');
+  assert.equal(lab.classifyVrpConsoleLine('MAC address table is empty.'), 'vrp-msg-notice');
+  assert.equal(lab.classifyVrpConsoleLine('<AR1> display ip routing-table'), '');
+  assert.equal(lab.classifyVrpConsoleLine('192.168.1.0/24 Direct GE0/0/0'), '');
+
+  // 模拟真实 DOM 节点验证按行创建 span 与 className
+  const children = [];
+  const domOut = { nodeType: 1, scrollTop: 0, scrollHeight: 120, appendChild: el => children.push(el) };
+  lab.appendVrpConsole({ querySelector: () => domOut }, 'OSPF Process 1 with Router ID 1.1.1.1\nNo peer found.\nError: invalid command.');
+  assert.deepEqual(children.map(el => el.className || ''), ['', 'vrp-msg-notice', 'vrp-msg-warn']);
+  assert.equal(children.map(el => el.textContent).join(''), 'OSPF Process 1 with Router ID 1.1.1.1\nNo peer found.\nError: invalid command.\n');
+});
+
+test('终端输入光标：尾部显示下划线 _，左移进入中间切换为竖光标 |，选区高亮', () => {
+  const lab = createLab();
+  const makeNode = (tag) => {
+    const node = {
+      tag, nodeType: 1, className: '', children: [], scrollLeft: 0, scrollWidth: 0, clientWidth: 0,
+      offsetLeft: 0, offsetWidth: 0, listeners: new Map(),
+      setAttribute() {},
+      addEventListener(type, fn) { this.listeners.set(type, fn); },
+      appendChild(child) { this.children.push(child); }
+    };
+    Object.defineProperty(node, 'textContent', {
+      get() { return this._text ?? ''; },
+      set(v) { this._text = String(v); if (v === '') this.children = []; }
+    });
+    return node;
+  };
+  lab.document.createElement = makeNode;
+  const prompt = makeNode('span');
+  const typed = makeNode('span');
+  const input = makeNode('input');
+  input.value = 'system-view';
+  input.selectionStart = 11;
+  input.selectionEnd = 11;
+  const form = {
+    querySelector: (sel) => sel === '.console-prompt' ? prompt : sel === '[data-console-typed]' ? typed : input
+  };
+  const update = lab.bindEchoPrompt(form, () => '<AR1>');
+  assert.deepEqual(typed.children.map(c => [c.className, c.textContent]), [['', 'system-view'], ['console-caret console-caret-end', '_']]);
+
+  // 左移 1 位：system-vie|w
+  input.selectionStart = 10; input.selectionEnd = 10;
+  update();
+  assert.deepEqual(typed.children.map(c => [c.className, c.textContent]), [
+    ['', 'system-vie'], ['console-caret console-caret-mid', ''], ['', 'w']
+  ]);
+
+  // 选中片段：system-[vie]w
+  input.selectionStart = 7; input.selectionEnd = 10;
+  update();
+  assert.deepEqual(typed.children.map(c => [c.className, c.textContent]), [
+    ['', 'system-'], ['console-selection', 'vie'], ['', 'w']
+  ]);
+
+  // 多连续空格时按位分段且不折叠（styles.css 使用 white-space: pre 保留每个空格宽度）
+  input.value = 'sy     s';
+  input.selectionStart = 5; input.selectionEnd = 5;
+  update();
+  assert.deepEqual(typed.children.map(c => [c.className, c.textContent]), [
+    ['', 'sy   '], ['console-caret console-caret-mid', ''], ['', '  s']
+  ]);
+});
