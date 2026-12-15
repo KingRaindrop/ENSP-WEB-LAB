@@ -24,6 +24,8 @@ const CommandAutocomplete = (function() {
       'display ospf peer',
       'display ospf routing',
       'display rip',
+      'display rip route',
+      'display mac-vlan',
       'display acl',
       'display acl all',
       'display traffic-filter applied-record',
@@ -68,6 +70,12 @@ const CommandAutocomplete = (function() {
       'port default vlan',
       'port trunk allow-pass vlan',
       'port trunk pvid vlan',
+      'port hybrid pvid vlan',
+      'port hybrid untagged vlan',
+      'port hybrid tagged vlan',
+      'undo port hybrid vlan',
+      'mac-vlan enable',
+      'undo mac-vlan enable',
       'speed',
       'duplex',
       'mtu',
@@ -85,8 +93,25 @@ const CommandAutocomplete = (function() {
 
     // VLAN 视图命令
     vlan: [
+      'mac-vlan mac-address',
+      'undo mac-vlan mac-address',
       'description',
       'name',
+      'quit',
+      'return'
+    ],
+
+    // RIP 视图命令
+    rip: [
+      'version 1',
+      'version 2',
+      'network',
+      'undo network',
+      'undo summary',
+      'summary',
+      'silent-interface',
+      'undo silent-interface',
+      'display this',
       'quit',
       'return'
     ],
@@ -141,6 +166,9 @@ const CommandAutocomplete = (function() {
     params: {
       'port link-type': ['access', 'trunk', 'hybrid'],
       'port trunk allow-pass vlan': ['all', 'to'],
+      'port hybrid untagged vlan': ['all', 'to'],
+      'port hybrid tagged vlan': ['all', 'to'],
+      'version': ['1', '2'],
       'speed': ['10', '100', '1000', 'auto'],
       'duplex': ['full', 'half', 'auto'],
       'rule': ['permit', 'deny']

@@ -373,3 +373,366 @@ test('云端面板和 Worker 联调：不同模板分开保存、重试保持快
   await save();
   assert.equal((await env.PROJECTS.get(staticId)).data.nodes[0].name, 'Updated');
 });
+
+test('Hybrid 端口：单交换机与双交换机共享服务器（去程回程不同 VLAN），PC 间隔离，配置无损往返', () => {
+  const lab = createLab();
+  lab.loadTemplate('empty');
+  const sw1 = lab.addDevice('switch', null, { name: 'SW1' });
+  const sw2 = lab.addDevice('switch', null, { name: 'SW2' });
+  const pc1 = lab.addDevice('pc', null, { name: 'PC1' });
+  const pc2 = lab.addDevice('pc', null, { name: 'PC2' });
+  const srv = lab.addDevice('server', null, { name: 'Server' });
+  pc1.interfaces[0].ip = '192.168.1.1'; pc1.interfaces[0].mask = '24';
+  pc2.interfaces[0].ip = '192.168.1.2'; pc2.interfaces[0].mask = '24';
+  srv.interfaces[0].ip = '192.168.1.100'; srv.interfaces[0].mask = '24';
+  lab.addLink(pc1.id, sw1.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/1' });
+  lab.addLink(pc2.id, sw1.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/2' });
+  lab.addLink(sw1.id, sw2.id, { aPort: 'GE0/0/4', bPort: 'GE0/0/4' });
+  lab.addLink(srv.id, sw2.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/3' });
+  lab.startSimulation();
+
+  // SW1 通过底部 CLI 配置 Hybrid，SW2 通过弹窗 VRP Console 配置 Hybrid，验证两套 CLI 一致
+  lab.cli(sw1,
+    'sys', 'vlan batch 10 20 100',
+    'int g0/0/1', 'port link-type hybrid', 'port hybrid pvid vlan 10', 'undo port hybrid vlan 1', 'port hybrid untagged vlan 10 100', 'quit',
+    'int g0/0/2', 'port link-type hybrid', 'port hybrid pvid vlan 20', 'undo port hybrid vlan 1', 'port hybrid untagged vlan 20 100', 'quit',
+    'int g0/0/4', 'port link-type hybrid', 'undo port hybrid vlan 1', 'port hybrid tagged vlan 10 20 100'
+  );
+  const win = { querySelector: () => ({ textContent: '' }) };
+  const session = { mode: 'user' };
+  for (const cmd of [
+    'sys', 'vlan batch 10 20 100',
+    'int g0/0/4', 'port link-type hybrid', 'undo port hybrid vlan 1', 'port hybrid tagged vlan 10 20 100', 'quit',
+    'int g0/0/3', 'port link-type hybrid', 'port hybrid pvid vlan 100', 'undo port hybrid vlan 1', 'port hybrid untagged vlan 10 20 100'
+  ]) lab.runVrpWindowCommand(win, sw2, session, cmd);
+
+  assert.equal(ping(lab, pc1, srv).result, 'Success');
+  assert.equal(ping(lab, pc2, srv).result, 'Success');
+  assert.equal(ping(lab, pc1, pc2).result, 'Failed');
+
+  // 漏放行回程 VLAN 100：去程走 VLAN 10 可达但回程阻断
+  lab.cli(sw1, 'sys', 'int g0/0/4', 'undo port hybrid tagged vlan 100');
+  assert.match(ping(lab, pc1, srv).reason, /返回路径/);
+  lab.cli(sw1, 'sys', 'int g0/0/4', 'port hybrid tagged vlan 100');
+  assert.equal(ping(lab, pc1, srv).result, 'Success');
+
+  // 接 PC 的口误配成 tagged（无 untagged）应阻断
+  lab.cli(sw1, 'sys', 'int g0/0/1', 'port hybrid tagged vlan 10 100');
+  assert.equal(ping(lab, pc1, srv).result, 'Failed');
+  lab.cli(sw1, 'sys', 'int g0/0/1', 'port hybrid untagged vlan 10 100');
+  assert.equal(ping(lab, pc1, srv).result, 'Success');
+
+  // 配置导出与解析往返：undo port hybrid vlan 1 不应让 VLAN 1 复活
+  const cfg = lab.buildConfig(sw1);
+  assert.match(cfg, /undo port hybrid vlan 1/);
+  assert.match(cfg, /port hybrid pvid vlan 10/);
+  assert.match(cfg, /port hybrid untagged vlan 10 100/);
+  lab.parseConfig(sw1, cfg);
+  assert.deepEqual(snapshot(lab.findExistingInterface(sw1, 'GE0/0/1').hybridUntagged), ['10', '100']);
+  assert.equal(ping(lab, pc1, srv).result, 'Success');
+  assert.equal(ping(lab, pc1, pc2).result, 'Failed');
+});
+
+test('MAC-VLAN：按源 MAC（多格式兼容）划分 VLAN，未绑定 MAC 与未开 mac-vlan enable 均隔离', () => {
+  const lab = createLab();
+  lab.loadTemplate('empty');
+  const sw1 = lab.addDevice('switch', null, { name: 'SW1' });
+  const sw2 = lab.addDevice('switch', null, { name: 'SW2' });
+  const pcOk = lab.addDevice('pc', null, { name: 'PC_OK', mac: '54-89-98-01-00-01' });
+  const pcDeny = lab.addDevice('pc', null, { name: 'PC_DENY', mac: '54-89-98-01-00-02' });
+  const srv = lab.addDevice('server', null, { name: 'SRV' });
+  pcOk.interfaces[0].ip = '192.168.10.10'; pcOk.interfaces[0].mask = '24';
+  pcDeny.interfaces[0].ip = '192.168.10.20'; pcDeny.interfaces[0].mask = '24';
+  srv.interfaces[0].ip = '192.168.10.100'; srv.interfaces[0].mask = '24';
+  lab.addLink(pcOk.id, sw1.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/1' });
+  lab.addLink(pcDeny.id, sw1.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/2' });
+  lab.addLink(sw1.id, sw2.id, { aPort: 'GE0/0/3', bPort: 'GE0/0/1' });
+  lab.addLink(srv.id, sw2.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/2' });
+  lab.startSimulation();
+
+  // SW1 上 PVID 保持默认 1，仅靠 mac-vlan 把 PC_OK 划入 VLAN 10，并经 Trunk 跨 SW2 访问 SRV
+  lab.cli(sw1,
+    'sys', 'vlan 10', 'mac-vlan mac-address 5489-9801-0001 priority 3', 'quit',
+    'int g0/0/1', 'port link-type hybrid', 'undo port hybrid vlan 1', 'port hybrid untagged vlan 10', 'mac-vlan enable', 'quit',
+    'int g0/0/2', 'port link-type hybrid', 'undo port hybrid vlan 1', 'port hybrid untagged vlan 10', 'mac-vlan enable', 'quit',
+    'int g0/0/3', 'port link-type trunk', 'port trunk allow-pass vlan 10'
+  );
+  lab.cli(sw2,
+    'sys', 'vlan 10', 'quit',
+    'int g0/0/1', 'port link-type trunk', 'port trunk allow-pass vlan 10', 'quit',
+    'int g0/0/2', 'port link-type access', 'port default vlan 10'
+  );
+
+  assert.equal(ping(lab, pcOk, srv).result, 'Success');
+  assert.equal(ping(lab, pcDeny, srv).result, 'Failed');
+  assert.match(lab.displayMacVlanText(sw1), /5489-9801-0001\s+10\s+3/);
+
+  // 关闭接口 mac-vlan enable 应立即阻断
+  lab.cli(sw1, 'sys', 'int g0/0/1', 'undo mac-vlan enable');
+  assert.equal(ping(lab, pcOk, srv).result, 'Failed');
+  lab.cli(sw1, 'sys', 'int g0/0/1', 'mac-vlan enable');
+  assert.equal(ping(lab, pcOk, srv).result, 'Success');
+
+  // 配置往返（保留 mac-vlan 绑定和 mac-vlan enable）
+  const cfg = lab.buildConfig(sw1);
+  assert.match(cfg, /mac-vlan mac-address 5489-9801-0001 priority 3/);
+  assert.match(cfg, /mac-vlan enable/);
+  lab.parseConfig(sw1, cfg);
+  assert.equal(ping(lab, pcOk, srv).result, 'Success');
+  assert.equal(ping(lab, pcDeny, srv).result, 'Failed');
+});
+
+test('带 VLAN 状态的二层 BFS：冗余环路下自动绕开不放行该 VLAN 的短路径，不死循环', () => {
+  const lab = createLab();
+  lab.loadTemplate('empty');
+  const sw1 = lab.addDevice('switch', null, { name: 'SW1' });
+  const sw2 = lab.addDevice('switch', null, { name: 'SW2' });
+  const sw3 = lab.addDevice('switch', null, { name: 'SW3' });
+  const pc1 = lab.addDevice('pc', null, { name: 'PC1' });
+  const pc2 = lab.addDevice('pc', null, { name: 'PC2' });
+  pc1.interfaces[0].ip = '192.168.10.1'; pc1.interfaces[0].mask = '24';
+  pc2.interfaces[0].ip = '192.168.10.2'; pc2.interfaces[0].mask = '24';
+  lab.addLink(pc1.id, sw1.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/1' });
+  lab.addLink(pc2.id, sw2.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/1' });
+  // 直连短路径 SW1-SW2 只放行 VLAN 20；绕行路径 SW1-SW3-SW2 放行 VLAN 10
+  lab.addLink(sw1.id, sw2.id, { aPort: 'GE0/0/2', bPort: 'GE0/0/2' });
+  lab.addLink(sw1.id, sw3.id, { aPort: 'GE0/0/3', bPort: 'GE0/0/1' });
+  lab.addLink(sw3.id, sw2.id, { aPort: 'GE0/0/2', bPort: 'GE0/0/3' });
+  sw1.interfaces[0].vlan = '10';
+  sw2.interfaces[0].vlan = '10';
+  Object.assign(sw1.interfaces[1], { linkType: 'trunk', trunkAllow: ['20'] });
+  Object.assign(sw2.interfaces[1], { linkType: 'trunk', trunkAllow: ['20'] });
+  Object.assign(sw1.interfaces[2], { linkType: 'trunk', trunkAllow: ['10'] });
+  Object.assign(sw3.interfaces[0], { linkType: 'trunk', trunkAllow: ['10'] });
+  Object.assign(sw3.interfaces[1], { linkType: 'trunk', trunkAllow: ['10'] });
+  Object.assign(sw2.interfaces[2], { linkType: 'trunk', trunkAllow: ['10'] });
+  lab.startSimulation();
+
+  const res = ping(lab, pc1, pc2);
+  assert.equal(res.result, 'Success');
+  assert.deepEqual(snapshot(res.pathIds), [pc1.id, sw1.id, sw3.id, sw2.id, pc2.id]);
+});
+
+test('RIP 配置视图、主类校验、版本兼容、路由学习、选最短跳数、静默接口与无损往返', () => {
+  const lab = createLab();
+  lab.loadTemplate('empty');
+  const pc1 = lab.addDevice('pc', null, { name: 'PC1' });
+  const pc2 = lab.addDevice('pc', null, { name: 'PC2' });
+  const r1 = lab.addDevice('router', null, { name: 'R1' });
+  const r2 = lab.addDevice('router', null, { name: 'R2' });
+  const r3 = lab.addDevice('router', null, { name: 'R3' });
+  const r4 = lab.addDevice('router', null, { name: 'R4' });
+  // 上路径 R1-R2-R4（短，2 跳）；下路径 R1-R3-R4（初始断开，R2 停机后或同时开启验证跳数）
+  pc1.interfaces[0].ip = '192.168.1.10'; pc1.interfaces[0].mask = '24'; pc1.gateway = '192.168.1.1';
+  pc2.interfaces[0].ip = '192.168.2.10'; pc2.interfaces[0].mask = '24'; pc2.gateway = '192.168.2.1';
+  Object.assign(r1.interfaces[0], { ip: '192.168.1.1', mask: '24' });
+  Object.assign(r1.interfaces[1], { ip: '10.0.12.1', mask: '30' });
+  Object.assign(r1.interfaces[2], { ip: '10.0.13.1', mask: '30' });
+  Object.assign(r2.interfaces[0], { ip: '10.0.12.2', mask: '30' });
+  Object.assign(r2.interfaces[1], { ip: '10.0.24.1', mask: '30' });
+  Object.assign(r3.interfaces[0], { ip: '10.0.13.2', mask: '30' });
+  Object.assign(r3.interfaces[1], { ip: '10.0.34.1', mask: '30' });
+  Object.assign(r4.interfaces[0], { ip: '10.0.24.2', mask: '30' });
+  Object.assign(r4.interfaces[1], { ip: '10.0.34.2', mask: '30' });
+  Object.assign(r4.interfaces[2], { ip: '192.168.2.1', mask: '24' });
+  lab.addLink(pc1.id, r1.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/0' });
+  lab.addLink(r1.id, r2.id, { aPort: 'GE0/0/1', bPort: 'GE0/0/0' });
+  lab.addLink(r2.id, r4.id, { aPort: 'GE0/0/1', bPort: 'GE0/0/0' });
+  lab.addLink(r1.id, r3.id, { aPort: 'GE0/0/2', bPort: 'GE0/0/0' });
+  lab.addLink(r3.id, r4.id, { aPort: 'GE0/0/1', bPort: 'GE0/0/1' });
+  lab.addLink(r4.id, pc2.id, { aPort: 'GE0/0/2', bPort: 'Ethernet0/0/1' });
+  lab.startSimulation();
+
+  // 进入 RIP 视图并验证提示符、非主类报错
+  const errs = [];
+  const origTerm = lab.addTerminal;
+  lab.addTerminal = (text, cls) => { if (cls === 'bad') errs.push(text); };
+  lab.cli(r1, 'sys', 'rip 1');
+  assert.equal(lab.state.cliMode, 'rip');
+  assert.equal(lab.promptText(), '[R1-rip-1]');
+  lab.cli(r1, 'version 2', 'undo summary', 'network 10.0.12.0');
+  assert.ok(errs.some((e) => /10\.0\.0\.0/.test(e)));
+  assert.equal(r1.rip.networks.length, 0);
+  lab.addTerminal = origTerm;
+
+  // 尚未宣告网段：不通
+  assert.equal(ping(lab, pc1, pc2).result, 'Failed');
+
+  // 完整宣告 RIPv2（R1/R2/R4 通过底部 CLI，R3 留空暂不参与）
+  lab.cli(r1, 'sys', 'rip 1', 'version 2', 'undo summary', 'network 192.168.1.0', 'network 10.0.0.0');
+  const win = { querySelector: () => ({ textContent: '' }) };
+  const sess = { mode: 'user' };
+  for (const cmd of ['sys', 'rip 1', 'version 2', 'undo summary', 'network 10.0.0.0']) {
+    lab.runVrpWindowCommand(win, r2, sess, cmd);
+  }
+  assert.equal(lab.vrpPrompt(r2, sess), '[R2-rip-1]');
+  lab.cli(r4, 'sys', 'rip 1', 'version 2', 'undo summary', 'network 10.0.0.0', 'network 192.168.2.0');
+
+  // R1 应自动学到 192.168.2.0/24（Cost 2 via 10.0.12.2），且路径走 R2
+  const r1Rip = lab.computeRipRoutesForNode(r1.id);
+  const toPc2 = r1Rip.find((item) => item.dest === '192.168.2.0');
+  assert.equal(toPc2?.cost, 2);
+  assert.equal(toPc2?.nextHop, '10.0.12.2');
+  assert.match(lab.displayRoutingTableText(r1), /192\.168\.2\.0\/24 RIP Pre 100 Cost 2 via 10\.0\.12\.2/);
+  const okRes = ping(lab, pc1, pc2);
+  assert.equal(okRes.result, 'Success');
+  assert.deepEqual(snapshot(okRes.pathIds), [pc1.id, r1.id, r2.id, r4.id, pc2.id]);
+
+  // 版本不兼容（R2 改为 version 1）应学不到路由
+  lab.cli(r2, 'sys', 'rip 1', 'version 1');
+  assert.equal(ping(lab, pc1, pc2).result, 'Failed');
+  lab.cli(r2, 'sys', 'rip 1', 'version 2');
+  assert.equal(ping(lab, pc1, pc2).result, 'Success');
+
+  // 静默接口抑制 R2->R1 通告应阻断，撤销后恢复
+  lab.cli(r2, 'sys', 'rip 1', 'silent-interface g0/0/0');
+  assert.equal(ping(lab, pc1, pc2).result, 'Failed');
+  lab.cli(r2, 'sys', 'rip 1', 'undo silent-interface g0/0/0');
+  assert.equal(ping(lab, pc1, pc2).result, 'Success');
+
+  // 开启 R3 并关闭 R2，RIP 自动收敛走 R3
+  lab.cli(r3, 'sys', 'rip 1', 'version 2', 'undo summary', 'network 10.0.0.0');
+  lab.setNodePower(r2, false);
+  const failover = ping(lab, pc1, pc2);
+  assert.equal(failover.result, 'Success');
+  assert.deepEqual(snapshot(failover.pathIds), [pc1.id, r1.id, r3.id, r4.id, pc2.id]);
+
+  // RIP / OSPF / DHCP 三视图 network 互不串扰，且配置导出不再附带假 10.0.0.0
+  const rMix = lab.addDevice('router', null, { name: 'R_Mix', running: true });
+  lab.cli(rMix,
+    'sys',
+    'rip 2', 'version 2', 'undo summary', 'network 192.168.10.0', 'quit',
+    'ip pool P1', 'network 192.168.50.0 mask 255.255.255.0', 'quit',
+    'ospf 5', 'area 0', 'network 172.16.1.0 0.0.0.255', 'quit', 'quit'
+  );
+  const mixCfg = lab.buildConfig(rMix);
+  assert.match(mixCfg, /^rip 2\n version 2\n undo summary\n network 192\.168\.10\.0\n#/m);
+  assert.doesNotMatch(mixCfg, /network 10\.0\.0\.0/);
+  const beforeRip = snapshot(rMix.rip);
+  lab.parseConfig(rMix, mixCfg);
+  assert.deepEqual(snapshot(rMix.rip), beforeRip);
+  assert.equal(rMix.dhcpPools[0].network, '192.168.50.0');
+  assert.equal(rMix.ospf.networks[0].network, '172.16.1.0');
+});
+
+test('tracert：在 PC 终端与两套 VRP 用户视图逐跳显示三层入接口 IP，跳过二层交换机并诊断中途断路', () => {
+  const lab = createLab();
+  // 1) 静态路由实验：完整 3 跳（PC_Left -> AR_Left -> AR_Right -> PC_Right）
+  const [pc1, r1, r2, pc2] = lab.startLab('lab-static');
+  const pcOut = { textContent: '' };
+  lab.runEndpointCommand({ querySelector: () => pcOut }, pc1, 'tracert 192.168.2.10');
+  assert.match(pcOut.textContent, /192\.168\.1\.1/);
+  assert.match(pcOut.textContent, /10\.0\.0\.2/);
+  assert.match(pcOut.textContent, /192\.168\.2\.10/);
+  assert.match(pcOut.textContent, /Trace complete\./);
+  assert.equal(lab.state.packets[0].protocol, 'TRACERT');
+
+  // 2) VRP 用户视图（无需进入 system-view）执行 tracert
+  const winOut = { textContent: '' };
+  const session = { mode: 'user' };
+  lab.runVrpWindowCommand({ querySelector: () => winOut }, r1, session, 'tracert PC_Right');
+  assert.match(winOut.textContent, /traceroute to PC_Right\(192\.168\.2\.10\)/);
+  assert.match(winOut.textContent, /1 10\.0\.0\.2/);
+  assert.match(winOut.textContent, /2 192\.168\.2\.10/);
+
+  // 3) 中途断路：删掉 AR_Right 回程路由，第 1 跳 192.168.1.1 可见，第 2 跳超时并提示返回路径
+  r2.routes = [];
+  const broken = lab.runTracert(pc1.id, pc2.id, { destIp: '192.168.2.10' });
+  assert.equal(broken.result, 'Failed');
+  assert.equal(broken.hops[0].ip, '192.168.1.1');
+  assert.equal(broken.hops[1].timeout, true);
+  assert.match(broken.hops[1].reason, /返回路径/);
+
+  // 4) 单臂路由：跳过二层交换机 S5700，仅输出子接口 192.168.10.1 和终点 192.168.20.10 共 2 跳
+  const [p10, p20] = lab.startLab('lab-trunk-stick');
+  const stickTrace = lab.runTracert(p10.id, p20.id);
+  assert.equal(stickTrace.result, 'Success');
+  assert.deepEqual(snapshot(stickTrace.hops.map((h) => h.ip)), ['192.168.10.1', '192.168.20.10']);
+});
+
+test('导入原文后追加 Hybrid、MAC-VLAN、RIP 配置，保留未识别原文行且不丢失修改', () => {
+  const lab = createLab();
+  const sw = lab.addDevice('switch', null, { name: 'SW_Raw', running: true });
+  const rawSw = 'sysname SW_Raw\n#\ninterface GE0/0/1\n port link-type hybrid\n port hybrid pvid vlan 10\n port hybrid untagged vlan 10\n mtu 1400\n#\nreturn';
+  lab.applyVrpConfig(sw, rawSw);
+  lab.cli(sw, 'sys', 'int g0/0/1', 'port hybrid untagged vlan 100', 'mac-vlan enable', 'quit', 'vlan 10', 'mac-vlan mac-address 5489-9801-0099');
+  const outSw = lab.buildConfig(sw);
+  assert.match(outSw, /mtu 1400/);
+  assert.match(outSw, /port hybrid untagged vlan 1 10 100/);
+  assert.match(outSw, /mac-vlan enable/);
+  assert.match(outSw, /mac-vlan mac-address 5489-9801-0099/);
+  // 重新解析后 mac-vlan enable 与 hybrid untagged 均应保留（即便 mac-vlan enable 位于 port link-type hybrid 之前）
+  lab.parseConfig(sw, outSw);
+  assert.equal(lab.findExistingInterface(sw, 'GE0/0/1').macVlanEnabled, true);
+  assert.deepEqual(snapshot(lab.findExistingInterface(sw, 'GE0/0/1').hybridUntagged), ['1', '10', '100']);
+
+  const router = lab.addDevice('router', null, { name: 'R_Raw', running: true });
+  const rawR = 'sysname R_Raw\n#\nrip 1\n version 2\n network 192.168.1.0\n timers rip 30 180 120\n#\nreturn';
+  lab.applyVrpConfig(router, rawR);
+  lab.cli(router, 'sys', 'rip 1', 'network 10.0.0.0');
+  const outR = lab.buildConfig(router);
+  assert.match(outR, /timers rip 30 180 120/);
+  assert.match(outR, /network 192\.168\.1\.0/);
+  assert.match(outR, /network 10\.0\.0\.0/);
+});
+
+test('联动与兼容：RIP 跨 VLAN 交换机建邻居、最长前缀与静态优先级、同交换机 VLAN 隔离及旧存档迁移', () => {
+  const lab = createLab();
+  lab.loadTemplate('empty');
+  const sw = lab.addDevice('switch', null, { name: 'SW' });
+  const r1 = lab.addDevice('router', null, { name: 'R1' });
+  const r2 = lab.addDevice('router', null, { name: 'R2' });
+  const rAlt = lab.addDevice('router', null, { name: 'R_Alt' });
+  const pc1 = lab.addDevice('pc', null, { name: 'PC7' });
+  const pc2 = lab.addDevice('pc', null, { name: 'PC8' });
+  pc1.interfaces[0].ip = '192.168.10.7'; pc1.interfaces[0].mask = '24'; pc1.gateway = '192.168.10.1';
+  pc2.interfaces[0].ip = '192.168.20.8'; pc2.interfaces[0].mask = '24'; pc2.gateway = '192.168.20.1';
+  Object.assign(r1.interfaces[0], { ip: '192.168.10.1', mask: '24' });
+  Object.assign(r1.interfaces[1], { ip: '10.0.12.1', mask: '24' });
+  Object.assign(r1.interfaces[2], { ip: '10.0.19.1', mask: '24' });
+  Object.assign(r2.interfaces[0], { ip: '10.0.12.2', mask: '24' });
+  Object.assign(r2.interfaces[1], { ip: '192.168.20.1', mask: '24' });
+  Object.assign(rAlt.interfaces[0], { ip: '10.0.19.2', mask: '24' });
+  lab.addLink(pc1.id, r1.id, { aPort: 'Ethernet0/0/1', bPort: 'GE0/0/0' });
+  lab.addLink(r1.id, sw.id, { aPort: 'GE0/0/1', bPort: 'GE0/0/1' });
+  lab.addLink(sw.id, r2.id, { aPort: 'GE0/0/2', bPort: 'GE0/0/0' });
+  lab.addLink(r1.id, rAlt.id, { aPort: 'GE0/0/2', bPort: 'GE0/0/0' });
+  lab.addLink(r2.id, pc2.id, { aPort: 'GE0/0/1', bPort: 'Ethernet0/0/1' });
+  sw.interfaces[0].vlan = '10';
+  sw.interfaces[1].vlan = '10';
+  lab.startSimulation();
+
+  // R1 有指向黑洞 R_Alt 的静态默认路由 0.0.0.0/0，同时通过 SW 与 R2 跑 RIPv2 学到精确 192.168.20.0/24
+  r1.routes.push({ dest: '0.0.0.0', mask: '0.0.0.0', nextHop: '10.0.19.2' });
+  lab.cli(r1, 'sys', 'rip 1', 'version 2', 'network 192.168.10.0', 'network 10.0.0.0');
+  lab.cli(r2, 'sys', 'rip 1', 'version 2', 'network 10.0.0.0', 'network 192.168.20.0');
+  // 最长前缀匹配：明细 RIP /24 胜过静态默认 /0
+  assert.equal(ping(lab, pc1, pc2).result, 'Success');
+  // 同前缀静态路由（Pre 60）胜过 RIP（Pre 100）：指向 R_Alt 黑洞后应失败
+  r1.routes.push({ dest: '192.168.20.0', mask: '255.255.255.0', nextHop: '10.0.19.2' });
+  assert.equal(ping(lab, pc1, pc2).result, 'Failed');
+  r1.routes.pop();
+  assert.equal(ping(lab, pc1, pc2).result, 'Success');
+
+  // 交换机把 R2 口改成 VLAN 20：跨交换机 RIP 邻居中断
+  sw.interfaces[1].vlan = '20';
+  assert.equal(lab.computeRipRoutesForNode(r1.id).length, 0);
+  assert.equal(ping(lab, pc1, pc2).result, 'Failed');
+
+  // 旧版存档缺少 rip / macVlans / hybrid 字段时 hydrate 正常补齐
+  const legacy = snapshot(lab.serialize());
+  legacy.nodes.forEach((n) => {
+    delete n.rip;
+    delete n.macVlans;
+    n.interfaces.forEach((i) => { delete i.pvid; delete i.hybridUntagged; delete i.hybridTagged; delete i.macVlanEnabled; });
+  });
+  lab.hydrate(legacy);
+  assert.deepEqual(snapshot(lab.state.nodes[0].macVlans), []);
+  assert.equal(lab.state.nodes[1].rip.process, '');
+
+  // 命令自动补全涵盖新视图与新命令
+  assert.ok(lab.CommandAutocomplete.getSuggestions('ver', 'rip').some((s) => s.text === 'version 2'));
+  assert.ok(lab.CommandAutocomplete.getSuggestions('port hybrid', 'interface').some((s) => s.text === 'port hybrid untagged vlan'));
+  assert.ok(lab.CommandAutocomplete.getSuggestions('mac-vlan', 'vlan').some((s) => s.text === 'mac-vlan mac-address'));
+  assert.ok(lab.CommandAutocomplete.getSuggestions('trac', 'user').some((s) => s.text === 'tracert'));
+});

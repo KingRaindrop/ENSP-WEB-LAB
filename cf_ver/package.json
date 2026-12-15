@@ -6,7 +6,7 @@
   "description": "eNSP Web Lab - Cloudflare Worker 版本（静态资源 + KV 云端项目）",
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
-    "test": "node ../tests/regression.test.mjs",
+    "test": "node ../tests/regression.test.mjs && node ../tests/scenarios.test.mjs && node ../tests/fixes.test.mjs && node ../reports/network-audit.mjs --strict",
     "sync": "node scripts/sync-public.mjs",
     "predev": "node scripts/sync-public.mjs",
     "dev": "wrangler dev -c wrangler.toml",

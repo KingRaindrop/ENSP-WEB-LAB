@@ -105,6 +105,7 @@ const state = {
   cliAcl: null,
   cliPool: null,
   cliUserInterface: null,
+  cliRip: null,
   cliHistory: [],
   cliIndex: 0,
   contextPingSource: null
@@ -124,6 +125,8 @@ let suppressStageClick = false;
 let suppressNodeClick = false;
 let suppressAnnotationClick = false;
 let flashingLinks = new Set();
+// 学习表只属于当前运行中的设备，不写入拓扑、撤销记录或配置文件。
+const learnedTables = new WeakMap();
 
 // 链路邻接索引：链路的端点(a/b)成员关系只在 push / 数组重建时变化，
 // 因此用 (数组引用 + 长度) 作为新鲜度签名即可自动失效，无需在每个变更点手动维护。
@@ -986,19 +989,27 @@ function addDevice(type, pos = null, options = {}) {
       ip: "",
       mask: "",
       vlan: index < 4 ? "1" : "",
+      pvid: "",
       linkType: "access",
       trunkAllow: [],
+      hybridUntagged: [],
+      hybridTagged: [],
+      macVlanEnabled: false,
       dot1q: "",
       arpBroadcast: false,
       ospf: null,
       dhcpSelect: "",
+      natOutbound: [],
       desc: ""
     })),
     protocols: Object.fromEntries(info.protocols.map((p) => [p, false])),
     routes: [],
     acls: {},
+    natAddressGroups: [],
     vlans: [],
+    macVlans: [],
     ospf: { process: "", routerId: "", areas: [], networks: [] },
+    rip: defaultRipState(),
     stp: { enabled: false, mode: "", priority: "", root: "" },
     dhcpEnabled: false,
     dhcpPools: [],
@@ -1086,7 +1097,7 @@ function openLinkDialog(aId, bId) {
         </div>
       </div>
       <div class="link-ends">
-        <div class="field"><label>线缆类型</label><select id="newLinkCable">${["Auto", "Copper", "Ethernet", "Fiber", "Serial", "Console"].map((c) => `<option>${c}</option>`).join("")}</select></div>
+        <div class="field"><label>线缆类型</label><select id="newLinkCable">${["Auto", "Copper", "Ethernet", "Fiber", "Serial", "Wireless", "Console"].map((c) => `<option>${c}</option>`).join("")}</select></div>
         <div class="field"><label>带宽 Mbps</label><input id="newLinkBandwidth" type="number" min="1" value="1000" /></div>
       </div>
       <div class="link-ends">
@@ -1121,7 +1132,7 @@ function openLinkDialog(aId, bId) {
 }
 
 function isPhysicalPort(port) {
-  return !/^(vlanif|loopback|null)|\.\d+$/i.test(port.name);
+  return !/^(vlanif|loopback|null|eth-trunk)|\.\d+$/i.test(port.name);
 }
 
 function portOptions(node, selected = "") {
@@ -1195,7 +1206,7 @@ function openEndpointWindow(id) {
     existing.style.zIndex = "90";
     return;
   }
-  const iface = node.interfaces[0] || {};
+  const iface = endpointConfigInterface(node) || {};
   const serverServicesTab = node.type === "server" ? '<button data-window-tab="services">服务</button>' : "";
   const serverServicesPanel = node.type === "server" ? serverServicePanel(node) : "";
   const clientTab = node.type === "client" ? '<button data-window-tab="client">HttpClient</button>' : "";
@@ -1226,7 +1237,7 @@ function openEndpointWindow(id) {
           <div class="field wide"><label>MAC 地址</label><input id="pcMac-${id}" value="${escapeHtml(node.mac || fakeMac(node.id))}" /></div>
           <div class="pc-window-actions">
             <button class="primary-btn" data-apply-pc>应用</button>
-            <button data-dhcp-pc>DHCP</button>
+            ${node.type === "server" ? "" : '<button data-dhcp-pc>DHCP 自动获取</button>'}
             <button data-clear-pc>清空</button>
           </div>
         </div>
@@ -1436,11 +1447,62 @@ function bindNetworkDeviceWindow(win, node) {
   });
 }
 
+// 只有配置视图可以按需创建逻辑口；物理口须已由设备、连线或导入工程提供。
+function cliInterface(node, name) {
+  const existing = findExistingInterface(node, name);
+  if (existing) return existing;
+  if (isEndpointNode(node) || ["hub", "cloud"].includes(node.type)) return null;
+  const logical = name.match(/^(Vlanif|LoopBack|Eth-Trunk|NULL)\s*(0|[1-9]\d{0,3})$/i);
+  if (logical) {
+    const [prefix, min, max] = {
+      vlanif: ["Vlanif", 1, 4094], loopback: ["LoopBack", 0, 1023],
+      "eth-trunk": ["Eth-Trunk", 0, 1023], null: ["NULL", 0, 0]
+    }[logical[1].toLowerCase()];
+    const id = Number(logical[2]);
+    return id >= min && id <= max ? findInterfaceByName(node, `${prefix}${id}`) : null;
+  }
+  const sub = name.match(/^([^.]+)\.([1-9]\d{0,3})$/);
+  if (!sub || Number(sub[2]) > 4096) return null;
+  const parent = findExistingInterface(node, sub[1]);
+  if (!parent || (!isPhysicalPort(parent) && !/^eth-trunk/i.test(parent.name))) return null;
+  return findInterfaceByName(node, `${parent.name}.${sub[2]}`);
+}
+
+function applyInterfaceCliCommand(node, view, cmd, lower) {
+  if (lower.startsWith("interface ")) {
+    const name = cmd.slice(10).trim();
+    const iface = cliInterface(node, name);
+    if (!iface) return { handled: true, error: `Error: interface ${name} not found.` };
+    view.iface = iface.name;
+    view.mode = "interface";
+    return { handled: true };
+  }
+  if (view.mode === "interface" && lower.startsWith("ip address ")) {
+    const [, , ip, mask, extra] = cmd.split(/\s+/);
+    const iface = findExistingInterface(node, view.iface);
+    if (!iface || !mask || extra || !validInterfaceAddress(ip, mask)) {
+      return { handled: true, error: "Error: invalid IPv4 interface address or subnet mask." };
+    }
+    Object.assign(iface, { ip, mask });
+    return { handled: true };
+  }
+  return { handled: false };
+}
+
+function applySharedCliCommand(node, view, cmd, lower) {
+  for (const apply of [applyInterfaceCliCommand, applyOspfCliCommand, applyNatCliCommand, applyStaticRouteCliCommand, applyAclCliCommand, applySwitchVlanCliCommand, applyRipCliCommand]) {
+    const result = apply(node, view, cmd, lower);
+    if (result.handled) return result;
+  }
+  return { handled: false };
+}
+
 function runVrpWindowCommand(win, node, session, cmd) {
   cmd = expandCliCommand(cmd);
   const lower = cmd.toLowerCase();
   if (lower === "?" || lower === "help") {
-    appendVrpConsole(win, "display this | display acl [all|number] | display traffic-filter applied-record | reset acl counter [number] | display/dis current-configuration | system-view/sys | interface/int g0/0/0 | acl 3000 | rule permit/deny ip source <ip> <wc> destination <ip> <wc> | traffic-filter inbound acl 3000 | ip route-static/ip route <dest> <mask> <next-hop> | undo ip route-static ... | undo ip address | ping <name|ip> | quit/q");
+    appendVrpConsole(win, natCommandHelp());
+    appendVrpConsole(win, "display this | display vlan | display mac-vlan | display rip [route] | display ip routing-table | display acl [all|number] | display traffic-filter applied-record | reset acl counter [number] | display/dis current-configuration | system-view/sys | interface/int g0/0/0 | port link-type access|trunk|hybrid | port hybrid pvid|untagged|tagged vlan ... | mac-vlan enable | vlan <id> / mac-vlan mac-address <mac> | rip [id] / version 1|2 / network <net> | ospf [id] | acl 3000 | ip route-static <dest> <mask> <next-hop> | ping <name|ip> | tracert <name|ip> | quit/q");
     return;
   }
   if (lower === "clear") {
@@ -1466,6 +1528,9 @@ function runVrpWindowCommand(win, node, session, cmd) {
     } else if (session.mode === "ospf") {
       session.mode = "system";
       session.ospf = null;
+    } else if (session.mode === "rip") {
+      session.mode = "system";
+      session.rip = null;
     } else if (session.mode === "acl") {
       session.mode = "system";
       session.acl = null;
@@ -1499,73 +1564,47 @@ function runVrpWindowCommand(win, node, session, cmd) {
     }
     return;
   }
+  if (lower.startsWith("tracert ")) {
+    const target = cmd.slice(8).trim();
+    const targetInfo = findEndpointTargetInfo(target, node);
+    const dest = targetInfo?.node;
+    if (!dest) appendVrpConsole(win, `Error: ${target} not found.`);
+    else {
+      const trace = runTracert(node.id, dest.id, { destIp: targetInfo.ip });
+      appendVrpConsole(win, formatVrpTracert(trace, dest, target));
+    }
+    return;
+  }
   if (session.mode === "user") {
     appendVrpConsole(win, "Error: Please enter system-view first.");
     return;
   }
   const before = node.rawConfig && buildStructuredConfig(node);
-  const aclResult = applyAclCliCommand(node, session, cmd, lower);
-  if (aclResult.handled) {
-    if (aclResult.error) {
-      appendVrpConsole(win, aclResult.error);
-      return;
-    }
-  } else if (applyUndoConfigCommand(node, { mode: session.mode, iface: session.iface }, cmd, lower)) {
+  const sharedResult = applySharedCliCommand(node, session, cmd, lower);
+  if (sharedResult.handled) {
+    if (sharedResult.error) return appendVrpConsole(win, sharedResult.error);
+    if (sharedResult.warning) appendVrpConsole(win, sharedResult.warning);
+  } else if (applyUndoConfigCommand(node, session, cmd, lower)) {
     // undo command handled
   } else if (lower.startsWith("sysname ")) {
     node.name = cmd.slice(8).trim() || node.name;
-  } else if (lower.startsWith("interface ")) {
-    session.iface = findInterfaceByName(node, cmd.slice(10).trim()).name;
-    session.mode = "interface";
-  } else if (session.mode === "interface" && lower.startsWith("ip address ")) {
-    const [, , ip, mask] = cmd.split(/\s+/);
-    const iface = findInterfaceByName(node, session.iface);
-    iface.ip = ip || "";
-    iface.mask = mask || "";
   } else if (session.mode === "interface" && lower === "shutdown") {
-    findInterfaceByName(node, session.iface).status = "down";
+    const iface = findExistingInterface(node, session.iface);
+    if (!iface) return appendVrpConsole(win, `Error: interface ${session.iface} not found.`);
+    iface.status = "down";
   } else if (session.mode === "interface" && lower === "undo shutdown") {
-    findInterfaceByName(node, session.iface).status = "up";
-  } else if (session.mode === "interface" && lower.startsWith("port trunk allow-pass vlan ")) {
-    const iface = findInterfaceByName(node, session.iface);
-    iface.linkType = "trunk";
-    iface.trunkAllow = parseVlanList(cmd.replace(/^port\s+trunk\s+allow-pass\s+vlan\s+/i, ""));
-    node.protocols.VLAN = true;
-  } else if (session.mode === "interface" && lower.startsWith("port link-type ")) {
-    const ltIface = findInterfaceByName(node, session.iface);
-    ltIface.linkType = cmd.split(/\s+/).pop();
-    if (ltIface.linkType === "trunk" && (!ltIface.trunkAllow || !ltIface.trunkAllow.length)) ltIface.trunkAllow = ["1"];
-  } else if (session.mode === "interface" && lower.startsWith("port default vlan ")) {
-    findInterfaceByName(node, session.iface).vlan = cmd.split(/\s+/).pop();
-    node.protocols.VLAN = true;
-  } else if (session.mode === "interface" && lower.startsWith("dot1q termination vid ")) {
-    findInterfaceByName(node, session.iface).dot1q = cmd.split(/\s+/).pop();
+    const iface = findExistingInterface(node, session.iface);
+    if (!iface) return appendVrpConsole(win, `Error: interface ${session.iface} not found.`);
+    iface.status = "up";
   } else if (session.mode === "interface" && lower === "arp broadcast enable") {
-    findInterfaceByName(node, session.iface).arpBroadcast = true;
-  } else if (session.mode === "interface" && lower.startsWith("ospf enable ")) {
-    const parts = cmd.split(/\s+/);
-    findInterfaceByName(node, session.iface).ospf = { process: parts[2] || "1", area: parts[4] || "0" };
-    node.protocols.OSPF = true;
+    const iface = findExistingInterface(node, session.iface);
+    if (!iface) return appendVrpConsole(win, `Error: interface ${session.iface} not found.`);
+    iface.arpBroadcast = true;
   } else if (session.mode === "interface" && lower === "dhcp select global") {
-    findInterfaceByName(node, session.iface).dhcpSelect = "global";
+    const iface = findExistingInterface(node, session.iface);
+    if (!iface) return appendVrpConsole(win, `Error: interface ${session.iface} not found.`);
+    iface.dhcpSelect = "global";
     node.dhcpEnabled = true;
-  } else if (lower.startsWith("ospf")) {
-    node.protocols.OSPF = true;
-    const parts = cmd.split(/\s+/);
-    node.ospf.process = parts[1] || "1";
-    const routerIdIndex = parts.findIndex((p) => p.toLowerCase() === "router-id");
-    if (routerIdIndex >= 0) node.ospf.routerId = parts[routerIdIndex + 1] || "";
-    session.mode = "ospf";
-    session.ospf = node.ospf.process;
-  } else if (/^area\s+/.test(lower)) {
-    const area = cmd.split(/\s+/)[1] || "0";
-    if (!node.ospf.areas.includes(area)) node.ospf.areas.push(area);
-    session.mode = "ospf-area";
-    session.area = area;
-  } else if (["ospf", "ospf-area"].includes(session.mode) && /^network\s+/.test(lower)) {
-    const [, network, wildcard] = cmd.split(/\s+/);
-    node.protocols.OSPF = true;
-    node.ospf.networks.push({ network, wildcard, area: session.area || "0" });
   } else if (lower === "dhcp enable") {
     node.dhcpEnabled = true;
   } else if (lower.startsWith("ip pool ")) {
@@ -1589,28 +1628,9 @@ function runVrpWindowCommand(win, node, session, cmd) {
     session.mode = "user-interface";
   } else if (session.mode === "user-interface" && lower.startsWith("authentication-mode ")) {
     getUserInterface(node, session.userInterface).authenticationMode = cmd.split(/\s+/).pop();
-  } else if (lower.startsWith("rip")) {
-    node.protocols.RIP = true;
-  } else if (/^vlan\s+batch\s+/.test(lower)) {
-    node.protocols.VLAN = true;
-    parseVlanList(cmd.replace(/^vlan\s+batch\s+/i, "")).forEach((vlan) => {
-      if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
-    });
-  } else if (/^vlan\s+\d+/.test(lower)) {
-    const [vlan] = parseVlanList(cmd.split(/\s+/)[1]);
-    if (!vlan) return appendVrpConsole(win, "Error: VLAN ID must be between 1 and 4094.");
-    node.protocols.VLAN = true;
-    if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
-    session.mode = "vlan";
-    session.vlan = vlan;
-  } else if (lower.startsWith("vlan")) {
-    node.protocols.VLAN = true;
   } else if (lower === "bpdu enable") {
     node.bpduEnabled = true;
     node.protocols.STP = true;
-  } else if (lower.startsWith("ip route-static ")) {
-    const [, , dest, mask, nextHop] = cmd.split(/\s+/);
-    node.routes.push({ dest, mask, nextHop });
   } else if (applyTutorialCommand(node, { mode: session.mode, iface: session.iface }, cmd, lower)) {
     // handled by shared tutorial command shim
   } else {
@@ -1624,42 +1644,46 @@ function runVrpWindowCommand(win, node, session, cmd) {
 
 function vrpDisplayText(lower, node, session = {}) {
   if (lower === "display this") return displayThisText(node, session);
-  if (lower.startsWith("display interface ") || lower.startsWith("display port ")) return displayInterfaceText(node, lower.replace(/^display\s+(interface|port)\s+/, ""));
+  if (/^display nat\b/.test(lower)) return displayNatText(node, lower);
+  const interfaces = displayInterfaceQuery(node, lower);
+  if (interfaces !== null) return interfaces;
   if (lower === "display current-configuration") return buildConfig(node);
   if (lower === "display acl") return displayAclText(node);
   if (lower === "display acl all") return displayAclText(node);
   if (lower.startsWith("display acl ")) return displayAclText(node, lower.replace(/^display\s+acl\s+/, "").replace(/^number\s+/, "").trim());
   if (lower.includes("traffic-filter")) return displayTrafficFilterText(node);
-  if (lower.includes("ip interface brief") || lower.includes("interface brief")) return node.interfaces.map((i) => `${i.name.padEnd(18)} ${String(i.ip || "unassigned").padEnd(16)} ${i.status}`).join("\n");
-  if (lower.includes("routing-table")) return inferRoutes(node).concat(node.routes.map((r) => `${r.dest}/${r.mask} via ${r.nextHop} Static`)).join("\n") || "Routing Tables: empty";
+  if (lower.startsWith("display mac-vlan")) return displayMacVlanText(node);
+  if (lower === "display rip" || lower.startsWith("display rip ")) return displayRipText(node, lower);
+  if (lower.includes("routing-table")) return displayRoutingTableText(node);
   if (lower.includes("mac-address")) return macTable(node).join("\n") || "MAC address table is empty.";
   if (lower.includes("arp")) return arpTable(node).join("\n") || "ARP table is empty.";
+  if (lower.includes("dhcp")) return displayDhcpText(node);
+  if (lower.includes("vlan")) return displayVlanText(node);
+  if (lower.startsWith("display ospf")) return displayOspfText(node, lower);
   if (lower === "display version") return `Huawei Versatile Routing Platform Software\n${node.model} Simulator, eNSP Web Lab Edition\nUptime: ${formatClock(state.seconds)}`;
   return "Unrecognized display command.";
 }
 
 function displayThisText(node, session = {}) {
   if (session.mode === "interface" && session.iface) {
-    const iface = findInterfaceByName(node, session.iface);
-    return [
-      `interface ${iface.name}`,
-      iface.desc ? ` description ${iface.desc}` : "",
-      iface.ip ? ` ip address ${iface.ip} ${iface.mask || "24"}` : "",
-      iface.vlan ? ` port default vlan ${iface.vlan}` : "",
-      iface.linkType ? ` port link-type ${iface.linkType}` : "",
-      iface.trafficFilters?.inbound ? ` traffic-filter inbound acl ${iface.trafficFilters.inbound}` : "",
-      iface.trafficFilters?.outbound ? ` traffic-filter outbound acl ${iface.trafficFilters.outbound}` : "",
-      iface.status === "down" ? " shutdown" : " undo shutdown"
-    ].filter(Boolean).join("\n");
+    const iface = findExistingInterface(node, session.iface);
+    return iface ? interfaceConfigLines(iface).join("\n") : `Error: interface ${session.iface} not found.`;
   }
   if (session.mode === "vlan" && session.vlan) {
-    return `vlan ${session.vlan}\n description VLAN ${session.vlan}`;
+    const bindings = ensureMacVlans(node).filter((item) => String(item.vlan) === String(session.vlan));
+    return [
+      `vlan ${session.vlan}`,
+      ...bindings.map((item) => ` mac-vlan mac-address ${item.mac}${item.priority ? ` priority ${item.priority}` : ""}`)
+    ].join("\n");
   }
   if (session.mode === "ospf") {
     return `ospf ${session.ospf || node.ospf.process || "1"}${node.ospf.routerId ? ` router-id ${node.ospf.routerId}` : ""}`;
   }
   if (session.mode === "ospf-area") {
     return [`area ${session.area || "0"}`, ...node.ospf.networks.filter((item) => item.area === (session.area || "0")).map((item) => ` network ${item.network} ${item.wildcard}`)].join("\n");
+  }
+  if (session.mode === "rip") {
+    return ripConfig(ensureRipStore(node)).filter((line) => line !== "#").join("\n") || `rip ${session.rip || "1"}`;
   }
   if (session.mode === "acl") {
     return displayAclText(node, session.acl);
@@ -1678,32 +1702,541 @@ function displayThisText(node, session = {}) {
   return [
     `sysname ${node.name}`,
     node.bpduEnabled ? "bpdu enable" : "",
+    ...stpConfigLines(node),
+    ...natAddressGroupConfig(node),
     node.ospf.process ? `ospf ${node.ospf.process}` : "",
-    node.vlans.length ? `vlan batch ${node.vlans.join(" ")}` : ""
+    ensureRipStore(node).process ? `rip ${node.rip.process}` : "",
+    node.vlans.length ? `vlan batch ${formatVlanBatch(node.vlans)}` : ""
   ].filter(Boolean).join("\n") || "No configuration in current view.";
 }
 
-function displayInterfaceText(node, name) {
-  const iface = findInterfaceByName(node, expandInterfaceAlias(name.trim()));
-  return [
+function displayInterfaceQuery(node, lower) {
+  const query = lower.match(/^display (?:ip )?(?:int|interface|port)(?: (.+))?$/);
+  if (!query || (query[1] && /^vlan(?:\s|$)/i.test(query[1]))) return null;
+  return displayInterfaceText(node, query[1]);
+}
+
+function displayInterfaceText(node, name = "") {
+  if (!name || /^(br|brief)$/i.test(name)) {
+    return node.interfaces.map((i) => `${i.name.padEnd(18)} ${String(i.ip || "unassigned").padEnd(16)} ${i.status}`).join("\n");
+  }
+  const iface = findExistingInterface(node, expandInterfaceAlias(name.trim()));
+  if (!iface) return `Error: interface ${name} not found.`;
+  const linkType = iface.linkType || "access";
+  const lines = [
     `${iface.name} current state : ${iface.status === "up" ? "UP" : "DOWN"}`,
     `Line protocol current state : ${iface.status === "up" ? "UP" : "DOWN"}`,
     `IP Sending Frames' Format is PKTFMT_ETHNT_2`,
     `Internet Address is ${iface.ip || "unassigned"} ${iface.mask || ""}`.trim(),
-    `Port link-type : ${iface.linkType || "access"}`,
-    `PVID : ${iface.vlan || "1"}`
+    `Port link-type : ${linkType}`,
+    `PVID : ${interfacePvid(iface)}`
+  ];
+  if (linkType === "trunk") lines.push(`Trunk allow-pass VLAN : ${formatVlanList(trunkVlanList(iface)) || "none"}`);
+  if (linkType === "hybrid") {
+    lines.push(`Hybrid untagged VLAN : ${iface.hybridUntagged?.length ? formatVlanList(iface.hybridUntagged) : "none"}`);
+    lines.push(`Hybrid tagged VLAN : ${iface.hybridTagged?.length ? formatVlanList(iface.hybridTagged) : "none"}`);
+    if (iface.macVlanEnabled) lines.push("MAC-VLAN : enabled");
+  }
+  return lines.join("\n");
+}
+
+function defaultRipState() {
+  return { process: "", version: "", undoSummary: false, networks: [], silentInterfaces: [] };
+}
+
+function ensureRipStore(node) {
+  const rip = node.rip && typeof node.rip === "object" ? node.rip : defaultRipState();
+  rip.process = String(rip.process || "");
+  rip.version = String(rip.version || "");
+  rip.undoSummary = Boolean(rip.undoSummary);
+  rip.networks = Array.isArray(rip.networks) ? [...new Set(rip.networks.filter(Boolean))] : [];
+  rip.silentInterfaces = Array.isArray(rip.silentInterfaces) ? [...new Set(rip.silentInterfaces.filter(Boolean))] : [];
+  node.rip = rip;
+  return rip;
+}
+
+function ensureMacVlans(node) {
+  if (!Array.isArray(node.macVlans)) node.macVlans = [];
+  node.macVlans = node.macVlans
+    .filter((item) => item && typeof item === "object" && normalizeMac(item.mac) && item.vlan)
+    .map((item) => ({
+      mac: formatVrpMac(item.mac),
+      vlan: String(item.vlan),
+      priority: item.priority ? String(item.priority) : ""
+    }));
+  return node.macVlans;
+}
+
+function ensureInterfaceFields(iface, defaultVlan = "") {
+  if (!iface || typeof iface !== "object") return iface;
+  iface.ip = iface.ip || "";
+  iface.mask = iface.mask || "";
+  iface.vlan = iface.vlan || defaultVlan;
+  iface.pvid = iface.pvid || "";
+  iface.linkType = iface.linkType || "access";
+  iface.trunkAllow = Array.isArray(iface.trunkAllow) ? iface.trunkAllow : [];
+  iface.hybridUntagged = Array.isArray(iface.hybridUntagged) ? iface.hybridUntagged : [];
+  iface.hybridTagged = Array.isArray(iface.hybridTagged) ? iface.hybridTagged : [];
+  iface.macVlanEnabled = Boolean(iface.macVlanEnabled);
+  iface.dot1q = iface.dot1q || "";
+  iface.ospf = iface.ospf || null;
+  iface.dhcpSelect = iface.dhcpSelect || "";
+  iface.arpBroadcast = Boolean(iface.arpBroadcast);
+  iface.desc = iface.desc || "";
+  iface.status = iface.status || "up";
+  iface.trafficFilters = iface.trafficFilters || {};
+  if (!Array.isArray(iface.natOutbound)) iface.natOutbound = [];
+  return iface;
+}
+
+function normalizeMac(value) {
+  const hex = String(value || "").replace(/[:.\-\s]/g, "").toLowerCase();
+  return /^[0-9a-f]{12}$/.test(hex) ? hex : "";
+}
+
+function formatVrpMac(value) {
+  const hex = normalizeMac(value);
+  return hex ? `${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}` : "";
+}
+
+function nodeMac(node) {
+  return normalizeMac(node?.mac || node?.systemMac || fakeMac(node?.id || ""));
+}
+
+// 旧存档仍可使用 ["10", "20"]、["*"]。大段连续放行用闭区间保存，
+// 例如 all 去掉 20 为 ["1-19", "21-4094"]，不枚举数千个诊断帧或配置项。
+function vlanBounds(token) {
+  if (token === "*" || token === "all") return [1, 4094];
+  const match = /^(\d+)(?:-(\d+))?$/.exec(token);
+  if (!match) return null;
+  const lo = Number(match[1]), hi = Number(match[2] ?? match[1]);
+  return lo >= 1 && hi <= 4094 && lo <= hi ? [lo, hi] : null;
+}
+
+function vlanIntervals(list) {
+  const sorted = list.map(vlanBounds).filter(Boolean).sort((a, b) => a[0] - b[0]);
+  const result = [];
+  for (const [lo, hi] of sorted) {
+    const last = result.at(-1);
+    if (last && lo <= last[1] + 1) last[1] = Math.max(last[1], hi);
+    else result.push([lo, hi]);
+  }
+  return result;
+}
+
+function packVlanIntervals(intervals) {
+  const result = [];
+  for (const [lo, hi] of intervals) {
+    if (lo === 1 && hi === 4094) return ["*"];
+    if (hi - lo >= 8) result.push(`${lo}-${hi}`);
+    else for (let id = lo; id <= hi; id++) result.push(String(id));
+  }
+  return result;
+}
+
+function formatVlanList(list = []) {
+  return list.map((vlan) => (vlan === "*" ? "all" : String(vlan).replace("-", " to "))).join(" ");
+}
+
+function formatVlanBatch(ids) {
+  return ids.length <= 32 ? ids.join(" ") : vlanIntervals(ids).map(([lo, hi]) => lo === hi ? lo : `${lo} to ${hi}`).join(" ");
+}
+
+function mergeUniqueVlans(current = [], added = []) {
+  return packVlanIntervals(vlanIntervals([...current, ...added]));
+}
+
+function removeVlans(current = [], removed = []) {
+  if (!current.length || !removed.length) return current;
+  if (removed.includes("*")) return [];
+  const drop = vlanIntervals(removed), kept = [];
+  let i = 0;
+  for (const [lo, hi] of vlanIntervals(current)) {
+    let next = lo;
+    while (i < drop.length && drop[i][1] < lo) i++;
+    while (i < drop.length && drop[i][0] <= hi) {
+      const [start, end] = drop[i];
+      if (next < start) kept.push([next, start - 1]);
+      next = end + 1;
+      if (end >= hi) break;
+      i++;
+    }
+    if (next <= hi) kept.push([next, hi]);
+  }
+  return packVlanIntervals(kept);
+}
+
+function listAllowsVlan(list, vlan) {
+  const id = parseVlanId(vlan);
+  if (!id || !Array.isArray(list)) return false;
+  return list.some((token) => {
+    if (token === "*" || String(token) === id) return true;
+    if (!String(token).includes("-")) return token === "all";
+    const range = vlanBounds(token);
+    return range && range[0] <= Number(id) && Number(id) <= range[1];
+  });
+}
+
+// 兼容旧存档中 [] 表示默认 VLAN 1；显式撤销最后一项时不能让 1 复活。
+function trunkVlanList(iface) {
+  return iface?.trunkAllow?.length || iface?.trunkAllowEmpty ? iface.trunkAllow : ["1"];
+}
+
+function setTrunkVlanList(iface, list) {
+  iface.trunkAllow = list;
+  if (list.length) delete iface.trunkAllowEmpty;
+  else iface.trunkAllowEmpty = true;
+}
+
+function interfacePvid(iface) {
+  const linkType = String(iface?.linkType || "access").toLowerCase();
+  if (linkType === "hybrid" || linkType === "trunk") return String(iface.pvid || "1");
+  return String(iface?.vlan || "1");
+}
+
+function interfaceVlanConfigLines(p) {
+  const linkType = String(p.linkType || "access").toLowerCase();
+  const lines = [];
+  if (p.linkType) lines.push(` port link-type ${p.linkType}`);
+  if (linkType === "access" && p.vlan) lines.push(` port default vlan ${p.vlan}`);
+  if (linkType === "trunk") {
+    if (p.pvid && p.pvid !== "1") lines.push(` port trunk pvid vlan ${p.pvid}`);
+    if (!listAllowsVlan(trunkVlanList(p), "1")) lines.push(" undo port trunk allow-pass vlan 1");
+    if (p.trunkAllow?.length) lines.push(` port trunk allow-pass vlan ${formatVlanList(p.trunkAllow)}`);
+  }
+  if (linkType === "hybrid") {
+    if (p.pvid && p.pvid !== "1") lines.push(` port hybrid pvid vlan ${p.pvid}`);
+    if (!listAllowsVlan(p.hybridUntagged, "1") && !listAllowsVlan(p.hybridTagged, "1")) lines.push(" undo port hybrid vlan 1");
+    if (p.hybridUntagged?.length) lines.push(` port hybrid untagged vlan ${formatVlanList(p.hybridUntagged)}`);
+    if (p.hybridTagged?.length) lines.push(` port hybrid tagged vlan ${formatVlanList(p.hybridTagged)}`);
+  }
+  if (p.macVlanEnabled) lines.push(" mac-vlan enable");
+  return lines;
+}
+
+function setInterfaceLinkType(node, iface, rawType) {
+  const type = String(rawType || "").toLowerCase();
+  if (!["access", "trunk", "hybrid"].includes(type)) return { handled: true, error: "Error: port link-type must be access, trunk, or hybrid." };
+  ensureInterfaceFields(iface);
+  const changing = iface.linkType !== type;
+  if (changing) delete iface.trunkAllowEmpty;
+  iface.linkType = type;
+  if (type === "access") {
+    iface.pvid = "";
+    iface.trunkAllow = [];
+    iface.hybridUntagged = [];
+    iface.hybridTagged = [];
+    iface.macVlanEnabled = false;
+  } else if (type === "trunk") {
+    iface.pvid = iface.pvid || "1";
+    if (!iface.trunkAllow.length && !iface.trunkAllowEmpty) iface.trunkAllow = ["1"];
+    iface.hybridUntagged = [];
+    iface.hybridTagged = [];
+    iface.macVlanEnabled = false;
+    node.protocols.VLAN = true;
+  } else if (type === "hybrid") {
+    iface.pvid = iface.pvid || "1";
+    if (changing && !iface.hybridUntagged.length && !iface.hybridTagged.length) iface.hybridUntagged = ["1"];
+    iface.trunkAllow = [];
+    node.protocols.VLAN = true;
+  }
+  return { handled: true };
+}
+
+function removeSwitchVlans(node, view, vlans) {
+  const removed = new Set(vlans);
+  if (removed.has("1")) return { handled: true, error: "Error: the default VLAN 1 cannot be deleted." };
+  // 先检查整批引用。默认空白 Vlanif 不占用 VLAN；不能静默改变接入口、网关或 PVID。
+  for (const port of node.interfaces) {
+    const svi = port.ip && normalizeInterfaceName(port.name).match(/^vlanif(\d+)$/)?.[1];
+    const used = [interfacePvid(port), port.dot1q, svi].find((id) => id && removed.has(String(id)));
+    if (used) return { handled: true, error: `Error: VLAN ${used} is in use on ${port.name}.` };
+  }
+  const defined = new Set([...node.vlans, ...node.macVlans.map((item) => item.vlan)].map(String));
+  const missing = vlans.find((id) => !defined.has(id));
+  if (missing) return { handled: true, error: `Error: VLAN ${missing} does not exist.` };
+  node.vlans = node.vlans.filter((id) => !removed.has(String(id)));
+  node.macVlans = node.macVlans.filter((item) => !removed.has(String(item.vlan)));
+  // 本模拟器允许未显式创建的 VLAN 通行，故删除时也要同步收回端口成员资格（含 all）。
+  for (const port of node.interfaces) {
+    if (removed.has(String(port.vlan))) port.vlan = "1";
+    if (port.linkType === "trunk") setTrunkVlanList(port, removeVlans(trunkVlanList(port), vlans));
+    if (port.linkType === "hybrid") {
+      port.hybridTagged = removeVlans(port.hybridTagged, vlans);
+      port.hybridUntagged = removeVlans(port.hybridUntagged, vlans);
+    }
+  }
+  if (view.mode === "vlan" && removed.has(String(view.vlan))) {
+    view.mode = "system";
+    view.vlan = null;
+  }
+  return { handled: true };
+}
+
+function applySwitchVlanCliCommand(node, view, cmd, lower) {
+  lower = lower.replace(/\s+/g, " ");
+  const invalid = { handled: true, error: "Error: invalid VLAN value or list. VLAN ID must be between 1 and 4094." };
+  const declaration = lower.match(/^(undo )?vlan( batch)?(?: (.+))?$/);
+  if (declaration) {
+    const [, undo, batch, text] = declaration;
+    const vlans = batch ? parseVlanList(text) : [parseVlanId(text)];
+    if (!vlans[0] || vlans[0] === "*") return invalid;
+    if (undo) return removeSwitchVlans(node, view, vlans);
+    node.protocols.VLAN = true;
+    if (batch) node.vlans = [...new Set([...node.vlans, ...vlans])];
+    else {
+      if (!node.vlans.includes(vlans[0])) node.vlans.push(vlans[0]);
+      view.mode = "vlan";
+      view.vlan = vlans[0];
+    }
+    return { handled: true };
+  }
+  const iface = view.mode === "interface" && view.iface ? findExistingInterface(node, view.iface) : null;
+  if (iface && lower.startsWith("port link-type ")) {
+    return setInterfaceLinkType(node, iface, lower.slice("port link-type ".length));
+  }
+  const single = iface && lower.match(/^(undo )?(port default vlan|port (trunk|hybrid) pvid vlan|dot1q termination vid)(?: (.+))?$/);
+  if (single) {
+    const [, undo, field, type, text] = single;
+    const vid = parseVlanId(text);
+    if (undo ? text : !vid) return invalid;
+    if (type) {
+      if (undo && iface.linkType !== type) return { handled: true, error: `Error: port is not ${type}.` };
+      if (iface.linkType !== type) setInterfaceLinkType(node, iface, type);
+      iface.pvid = undo ? "1" : vid;
+      if (!undo) node.protocols.VLAN = true;
+    } else if (field === "port default vlan") {
+      iface.vlan = undo ? "1" : vid;
+      // 各类设备自动生成的 Access VLAN 1 不是启用 VLAN 协议的依据。
+      if (!undo && vid !== "1") node.protocols.VLAN = true;
+    } else iface.dot1q = undo ? "" : vid;
+    return { handled: true };
+  }
+  const membership = iface && lower.match(/^(undo )?port (trunk allow-pass|hybrid(?: (untagged|tagged))?) vlan(?: (.+))?$/);
+  if (membership) {
+    const [, undo, field, kind, text] = membership;
+    const type = field === "trunk allow-pass" ? "trunk" : "hybrid";
+    const vlans = parseVlanList(text, true);
+    if (!vlans.length || (!undo && type === "hybrid" && !kind)) return invalid;
+    if (undo && iface.linkType !== type) return { handled: true, error: `Error: port is not ${type}.` };
+    if (iface.linkType !== type) setInterfaceLinkType(node, iface, type);
+    if (type === "trunk") {
+      const current = trunkVlanList(iface);
+      setTrunkVlanList(iface, undo ? removeVlans(current, vlans) : mergeUniqueVlans(current, vlans));
+    } else if (undo) {
+      if (!kind || kind === "untagged") iface.hybridUntagged = removeVlans(iface.hybridUntagged, vlans);
+      if (!kind || kind === "tagged") iface.hybridTagged = removeVlans(iface.hybridTagged, vlans);
+    } else if (kind === "untagged") {
+      iface.hybridUntagged = mergeUniqueVlans(iface.hybridUntagged, vlans);
+      iface.hybridTagged = removeVlans(iface.hybridTagged, vlans);
+    } else {
+      iface.hybridTagged = mergeUniqueVlans(iface.hybridTagged, vlans);
+      iface.hybridUntagged = removeVlans(iface.hybridUntagged, vlans);
+    }
+    if (!undo) node.protocols.VLAN = true;
+    return { handled: true };
+  }
+  if (iface && lower === "mac-vlan enable") {
+    iface.macVlanEnabled = true;
+    node.protocols.VLAN = true;
+    return { handled: true };
+  }
+  if (iface && lower === "undo mac-vlan enable") {
+    iface.macVlanEnabled = false;
+    return { handled: true };
+  }
+  if (view.mode === "vlan" && view.vlan && /^mac-vlan\s+mac-address\s+/.test(lower)) {
+    const match = cmd.match(/^mac-vlan\s+mac-address\s+(\S+)(?:\s+priority\s+(\d+))?$/i);
+    const mac = match ? formatVrpMac(match[1]) : "";
+    if (!mac) return { handled: true, error: "Error: invalid MAC address (e.g. 5489-9801-0001)." };
+    const priority = match[2] || "";
+    if (priority && (Number(priority) < 0 || Number(priority) > 7)) {
+      return { handled: true, error: "Error: MAC-VLAN priority must be between 0 and 7." };
+    }
+    const table = ensureMacVlans(node);
+    const key = normalizeMac(mac);
+    node.macVlans = table.filter((item) => normalizeMac(item.mac) !== key);
+    node.macVlans.push({ mac, vlan: String(view.vlan), priority });
+    node.protocols.VLAN = true;
+    return { handled: true };
+  }
+  if (view.mode === "vlan" && view.vlan && /^undo\s+mac-vlan\s+mac-address\s+/.test(lower)) {
+    const arg = cmd.replace(/^undo\s+mac-vlan\s+mac-address\s+/i, "").trim();
+    const table = ensureMacVlans(node);
+    if (arg.toLowerCase() === "all") {
+      node.macVlans = table.filter((item) => String(item.vlan) !== String(view.vlan));
+    } else {
+      const key = normalizeMac(arg);
+      if (!key) return { handled: true, error: "Error: invalid MAC address." };
+      node.macVlans = table.filter((item) => !(String(item.vlan) === String(view.vlan) && normalizeMac(item.mac) === key));
+    }
+    return { handled: true };
+  }
+  return { handled: false };
+}
+
+function classfulInfo(ip) {
+  if (!validIpv4(ip)) return null;
+  const [a, b, c] = ip.split(".").map(Number);
+  if (a >= 1 && a <= 126) return { major: `${a}.0.0.0`, mask: "255.0.0.0", prefix: 8 };
+  if (a >= 128 && a <= 191) return { major: `${a}.${b}.0.0`, mask: "255.255.0.0", prefix: 16 };
+  if (a >= 192 && a <= 223) return { major: `${a}.${b}.${c}.0`, mask: "255.255.255.0", prefix: 24 };
+  return null;
+}
+
+function applyRipCliCommand(node, view, cmd, lower) {
+  if (/^undo\s+rip(?:\s+\d+)?$/.test(lower)) {
+    node.rip = defaultRipState();
+    node.protocols.RIP = false;
+    if (view.mode === "rip") {
+      view.mode = "system";
+      view.rip = null;
+    }
+    return { handled: true };
+  }
+  if (view.mode !== "interface" && /^rip(?:\s+\d+)?$/.test(lower)) {
+    const parts = cmd.split(/\s+/);
+    const process = parts[1] || ensureRipStore(node).process || "1";
+    if (Number(process) < 1 || Number(process) > 65535) {
+      return { handled: true, error: "Error: RIP process ID must be between 1 and 65535." };
+    }
+    const rip = ensureRipStore(node);
+    rip.process = process;
+    node.protocols.RIP = true;
+    view.mode = "rip";
+    view.rip = process;
+    return { handled: true };
+  }
+  if (view.mode !== "rip") return { handled: false };
+  const rip = ensureRipStore(node);
+  if (/^version\s+\S+$/.test(lower)) {
+    const ver = cmd.split(/\s+/)[1];
+    if (ver !== "1" && ver !== "2") return { handled: true, error: "Error: RIP version must be 1 or 2." };
+    rip.version = ver;
+    node.protocols.RIP = true;
+    return { handled: true };
+  }
+  if (lower === "undo version") {
+    rip.version = "";
+    return { handled: true };
+  }
+  if (lower === "undo summary") {
+    rip.undoSummary = true;
+    return { handled: true };
+  }
+  if (lower === "summary") {
+    rip.undoSummary = false;
+    return { handled: true };
+  }
+  if (/^network\s+/.test(lower)) {
+    const parts = cmd.split(/\s+/);
+    if (parts.length !== 2) return { handled: true, error: "Error: usage network <major-network-address> (without mask)." };
+    const info = classfulInfo(parts[1]);
+    if (!info) return { handled: true, error: "Error: invalid IPv4 network address for RIP." };
+    if (parts[1] !== info.major) {
+      return { handled: true, error: `Error: RIP network must be a classful major network address (use ${info.major}).` };
+    }
+    if (!rip.networks.includes(info.major)) rip.networks.push(info.major);
+    node.protocols.RIP = true;
+    return { handled: true };
+  }
+  if (/^undo\s+network\s+/.test(lower)) {
+    const target = cmd.split(/\s+/)[2] || "";
+    rip.networks = rip.networks.filter((net) => net !== target);
+    return { handled: true };
+  }
+  if (/^silent-interface\s+/.test(lower)) {
+    const target = cmd.slice(17).trim();
+    const name = target.toLowerCase() === "all" ? "all" : findExistingInterface(node, expandInterfaceAlias(target))?.name;
+    if (!name) return { handled: true, error: `Error: interface ${target} not found.` };
+    if (!rip.silentInterfaces.includes(name)) rip.silentInterfaces.push(name);
+    return { handled: true };
+  }
+  if (/^undo\s+silent-interface\s+/.test(lower)) {
+    const target = cmd.replace(/^undo\s+silent-interface\s+/i, "").trim();
+    if (target.toLowerCase() === "all") rip.silentInterfaces = [];
+    else {
+      const norm = normalizeInterfaceName(expandInterfaceAlias(target));
+      rip.silentInterfaces = rip.silentInterfaces.filter((item) => normalizeInterfaceName(item) !== norm);
+    }
+    return { handled: true };
+  }
+  return { handled: false };
+}
+
+function displayVlanText(node) {
+  const lines = node.interfaces.map((i) => {
+    const type = i.linkType || "access";
+    if (type === "hybrid") {
+      const u = i.hybridUntagged?.length ? formatVlanList(i.hybridUntagged) : "-";
+      const t = i.hybridTagged?.length ? formatVlanList(i.hybridTagged) : "-";
+      return `${i.name.padEnd(14)} PVID ${interfacePvid(i).padEnd(4)} hybrid   U:[${u}] T:[${t}]${i.macVlanEnabled ? " mac-vlan" : ""}`;
+    }
+    if (type === "trunk") {
+      const a = formatVlanList(trunkVlanList(i)) || "-";
+      return `${i.name.padEnd(14)} PVID ${interfacePvid(i).padEnd(4)} trunk    allow:[${a}]`;
+    }
+    return `${i.name.padEnd(14)} VLAN ${(i.vlan || "1").padEnd(4)} access`;
+  });
+  return lines.join("\n") || "No VLAN interfaces.";
+}
+
+function displayMacVlanText(node) {
+  const table = ensureMacVlans(node);
+  if (!table.length) return "MAC-VLAN table is empty.";
+  return [
+    "MAC Address      VLAN   Priority",
+    ...table.map((item) => `${item.mac.padEnd(16)} ${String(item.vlan).padEnd(6)} ${item.priority || "0"}`)
   ].join("\n");
 }
 
-function parseVlanList(text) {
-  if (String(text).trim().toLowerCase() === "all") return ["*"];
+function displayRipText(node, lower = "") {
+  const rip = ensureRipStore(node);
+  if (!node.protocols?.RIP && !rip.process) return "RIP is not enabled on this device.";
+  const ripRoutes = computeRipRoutesForNode(node.id);
+  if (lower.includes("route")) {
+    if (!ripRoutes.length) return "RIP Routing Table: empty";
+    return [
+      "Destination/Mask    Cost  NextHop          Interface",
+      ...ripRoutes.map((r) => `${(`${r.dest}/${r.prefix}`).padEnd(19)} ${String(r.cost).padEnd(5)} ${r.nextHop.padEnd(16)} ${r.outIface}`)
+    ].join("\n");
+  }
+  return [
+    `RIP process : ${rip.process || "1"}`,
+    `  RIP version : ${rip.version || "1 (default, accepts v1/v2)"}`,
+    `  Auto-summary : ${rip.undoSummary ? "Disabled" : "Enabled"}`,
+    `  Networks : ${rip.networks.length ? rip.networks.join(", ") : "none"}`,
+    `  Silent interfaces : ${rip.silentInterfaces.length ? rip.silentInterfaces.join(", ") : "none"}`,
+    `  Learned RIP routes : ${ripRoutes.length}`
+  ].join("\n");
+}
+
+function displayRoutingTableText(node) {
+  const lines = [
+    ...inferRoutes(node),
+    ...ospfRouteLines(node),
+    ...node.routes.filter(routeDisplayable).map((r) => `${r.dest}/${maskToPrefix(r.mask)} Static Pre ${staticPreference(r)} via ${r.nextHop}`),
+    ...computeRipRoutesForNode(node.id).map((r) => `${r.dest}/${r.prefix} RIP Pre 100 Cost ${r.cost} via ${r.nextHop} ${r.outIface}`)
+  ];
+  return lines.join("\n") || "Routing Tables: empty";
+}
+
+function parseVlanId(text) {
+  const value = Number(text);
+  return /^\d+$/.test(text) && value >= 1 && value <= 4094 ? String(value) : "";
+}
+
+function parseVlanList(text, compact = false) {
+  const input = String(text ?? "").trim().toLowerCase();
+  if (input === "all") return ["*"];
+  const parts = input.replace(/\s+(?:to|-)\s+/g, "-").split(/\s+/);
+  // 一处错误拒绝整条命令，不能只应用合法的前缀，也不能将空列表当作撤销全部。
+  if (parts.some((part) => part === "*" || part === "all" || !vlanBounds(part))) return [];
+  if (compact) return packVlanIntervals(vlanIntervals(parts));
   const result = new Set();
-  // 先校验两个端点，再展开；导入的越界范围不能截断成意外放行的 VLAN。
-  for (const part of String(text).trim().replace(/\s+to\s+/gi, "-").split(/\s+/)) {
-    if (!/^\d+(?:-\d+)?$/.test(part)) continue;
-    const [start, end = start] = part.split("-").map(Number);
-    if (start < 1 || end > 4094 || start > end) continue;
-    for (let value = start; value <= end; value++) result.add(String(value));
+  for (const part of parts) {
+    const [lo, hi] = vlanBounds(part);
+    for (let value = lo; value <= hi; value++) result.add(String(value));
     if (result.size === 4094) break;
   }
   return [...result];
@@ -1716,6 +2249,121 @@ function getDhcpPool(node, name) {
     node.dhcpPools.push(pool);
   }
   return pool;
+}
+
+function displayDhcpText(node) {
+  if (isEndpointNode(node) && !(node.dhcpPools || []).length && !(node.interfaces || []).some((iface) => iface.dhcpSelect === "global")) {
+    return node.dhcpLease
+      ? `DHCP client : leased ${node.dhcpLease.ip}/${maskToPrefix(node.dhcpLease.mask)} gateway ${node.dhcpLease.gateway || "none"} (pool ${node.dhcpLease.pool})`
+      : "DHCP client : no lease";
+  }
+  const pools = node.dhcpPools || [];
+  const selected = (node.interfaces || []).filter((iface) => iface.dhcpSelect === "global").map((iface) => iface.name);
+  if (!node.dhcpEnabled && !pools.length && !selected.length && !node.dhcpLease) {
+    return isEndpointNode(node) ? "DHCP client : no lease" : "DHCP is not configured.";
+  }
+  const lines = [
+    `DHCP server : ${node.dhcpEnabled ? "enabled" : "disabled"}`,
+    `Global address assignment : ${selected.length ? selected.join(", ") : "none"}`
+  ];
+  pools.forEach((pool) => {
+    const network = validIpv4(pool.network) && validMask(pool.mask) && pool.mask ? networkOf(pool.network, pool.mask) : (pool.network || "unconfigured");
+    lines.push(`Pool ${pool.name} : network ${network} gateway ${pool.gateway || "none"} dns ${pool.dns || "none"}`);
+  });
+  if (!pools.length) lines.push("No DHCP pool configured.");
+  if (node.dhcpLease) lines.push(`DHCP lease : ${node.dhcpLease.ip} from pool ${node.dhcpLease.pool}`);
+  else if (isEndpointNode(node)) lines.push("DHCP client : no lease");
+  return lines.join("\n");
+}
+
+function ipv4FromNumber(value) {
+  const n = Number(value) >>> 0;
+  return `${(n >>> 24) & 255}.${(n >>> 16) & 255}.${(n >>> 8) & 255}.${n & 255}`;
+}
+
+function dhcpPoolRange(pool) {
+  if (!validIpv4(pool.network) || !validMask(pool.mask) || !pool.mask) return null;
+  const prefix = maskToPrefix(pool.mask);
+  if (prefix < 2 || prefix > 30) return null;
+  const maskNum = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  const network = (ipToNumber(pool.network) & maskNum) >>> 0;
+  const broadcast = (network | (~maskNum >>> 0)) >>> 0;
+  return { network, broadcast, prefix, mask: maskToDotted(prefix) };
+}
+
+// 按接入二层段和地址池做轻量 DHCP 教学模拟：不广播真实报文，也不实现租期/续租状态机。
+function requestDhcpLease(client) {
+  if (!client?.running) return { ok: false, reason: "终端未启动" };
+  const servers = state.nodes.filter((node) => node.running && node !== client && node.dhcpEnabled &&
+    (node.dhcpPools || []).length && (node.interfaces || []).some((iface) => iface.dhcpSelect === "global"));
+  for (const iface of client.interfaces || []) {
+    if (iface.status === "down") continue;
+    for (const server of servers) {
+      for (const pool of server.dhcpPools || []) {
+        const range = dhcpPoolRange(pool);
+        if (!range) continue;
+        const serverIfaces = server.interfaces.filter((item) => item.dhcpSelect === "global" && activeIpInterface(item) &&
+          ipInNetwork(item.ip, pool.network, pool.mask));
+        if (!serverIfaces.length) continue;
+        const serverIpSet = new Set(serverIfaces.map((item) => item.ip));
+        let probeIp = "";
+        for (let value = range.network + 1; value < range.broadcast; value += 1) {
+          const candidate = ipv4FromNumber(value);
+          if (!serverIpSet.has(candidate)) { probeIp = candidate; break; }
+        }
+        if (!probeIp) continue;
+        const probe = { ...iface, ip: probeIp, mask: range.mask };
+        const reachable = discoverL2Reachable(client, [probe], (candidate) => candidate.id === server.id);
+        const match = reachable.find((item) => {
+          if (!serverIfaces.includes(item.rxIface) || pathLossPercent(item.pathFragment) >= 100) return false;
+          const revPath = [...item.pathFragment].reverse();
+          if (pathLossPercent(revPath) >= 100) return false;
+          return evaluateL2Segment(revPath.map(getNode), 0, revPath.length - 1, [item.rxIface], [probe]).pairs
+            .some((pair) => pair.remote === probe);
+        });
+        if (!match) continue;
+        const serverIface = match.rxIface;
+        const used = new Set();
+        for (const node of state.nodes) {
+          for (const item of node.interfaces || []) {
+            if (node === client && item === iface) continue;
+            if (validIpv4(item.ip) && ipInNetwork(item.ip, pool.network, pool.mask)) used.add(item.ip);
+          }
+        }
+        if (pool.gateway) used.add(pool.gateway);
+        used.add(serverIface.ip);
+        let leaseIp = "";
+        for (let value = range.network + 1; value < range.broadcast; value += 1) {
+          const candidate = ipv4FromNumber(value);
+          if (!used.has(candidate)) { leaseIp = candidate; break; }
+        }
+        if (!leaseIp) continue;
+        const gateway = pool.gateway || serverIface.ip;
+        iface.ip = leaseIp;
+        iface.mask = range.mask;
+        client.gateway = gateway;
+        client.dns = pool.dns || "";
+        client.dhcpLease = { serverId: server.id, pool: pool.name, ifaceName: iface.name, ip: leaseIp, mask: range.mask, gateway, dns: pool.dns || "" };
+        return {
+          ok: true, client, iface, server, pool,
+          serverId: server.id, poolName: pool.name, ifaceName: iface.name,
+          ip: leaseIp, mask: range.mask, gateway, dns: pool.dns || ""
+        };
+      }
+    }
+  }
+  return { ok: false, reason: "未发现同一二层段中可用的 DHCP 地址池（需要 dhcp enable、ip pool 与接口 dhcp select global）" };
+}
+
+function releaseDhcpLease(client) {
+  const lease = client.dhcpLease;
+  if (!lease) return false;
+  const iface = client.interfaces.find((item) => item.name === lease.ifaceName) || client.interfaces[0];
+  if (iface) { iface.ip = ""; iface.mask = ""; }
+  client.gateway = "";
+  client.dns = "";
+  delete client.dhcpLease;
+  return true;
 }
 
 function setPoolNetwork(pool, line) {
@@ -1734,12 +2382,142 @@ function getLocalUser(node, name) {
 }
 
 function getUserInterface(node, name) {
-  let ui = node.userInterfaces.find((item) => item.name === name);
+  let ui = node.userInterfaces.find((item) => item.name.toLowerCase() === name.toLowerCase());
   if (!ui) {
     ui = { name, authenticationMode: "" };
     node.userInterfaces.push(ui);
   }
   return ui;
+}
+
+function natCommandHelp() {
+  return "nat address-group <0-255> <start-ip> <end-ip> | undo nat address-group <id> | interface: [undo] nat outbound <2000-3999> [address-group <id>] | display nat [address-group [id] | outbound [interface <name>]]";
+}
+
+function validNatGroupId(id) {
+  return typeof id === "string" && /^(0|[1-9]\d{0,2})$/.test(id) && Number(id) <= 255;
+}
+
+function validNatIp(ip) {
+  if (typeof ip !== "string" || !validIpv4(ip) || /(?:^|\.)0\d/.test(ip)) return false;
+  const first = Number(ip.split(".")[0]);
+  return first > 0 && first < 224 && first !== 127;
+}
+
+function validNatGroup(group) {
+  if (!validNatGroupId(group?.id) || !validNatIp(group.start) || !validNatIp(group.end)) return false;
+  const start = ipToNumber(group.start), end = ipToNumber(group.end);
+  return start <= end && !(start < 0x7f000000 && end >= 0x80000000);
+}
+
+function natGroupOverlaps(group, groups) {
+  return groups.some((item) => item.id !== group.id
+    && ipToNumber(item.start) <= ipToNumber(group.end) && ipToNumber(group.start) <= ipToNumber(item.end));
+}
+
+function validNatAcl(acl) {
+  return typeof acl === "string" && /^[23]\d{3}$/.test(acl);
+}
+
+function refreshNatFlag(node) {
+  node.protocols.NAT = Boolean(node.natAddressGroups?.length || node.interfaces.some((iface) => iface.natOutbound?.length));
+}
+
+function natInactiveReason(node, iface, binding) {
+  if (!node.acls?.[binding.acl]?.rules?.length) return `ACL ${binding.acl} is missing or empty`;
+  if (binding.group && !node.natAddressGroups?.some((item) => item.id === binding.group)) return `address-group ${binding.group} not found`;
+  if (!binding.group && !validNatIp(iface.ip)) return "Easy IP requires an interface IPv4 address";
+  if (iface.status === "down") return "interface is down";
+  return "";
+}
+
+function applyNatCliCommand(node, view, cmd, lower) {
+  if (!/^(?:undo )?nat(?: |$)/.test(lower)) return { handled: false };
+  const fail = (message) => ({ handled: true, error: `Error: ${message}` });
+  if (!isRoutingNode(node)) return fail("NAT requires a routing device.");
+  const undo = lower.startsWith("undo ");
+  const [kind, id, ...args] = lower.split(" ").slice(undo ? 2 : 1);
+  const groups = node.natAddressGroups || [];
+  let warning = "";
+  if (kind === "address-group") {
+    if (view.mode !== "system") return fail("Use nat address-group in system view.");
+    if (!validNatGroupId(id)) return fail("NAT address-group ID must be 0-255.");
+    const index = groups.findIndex((item) => item.id === id);
+    if (undo) {
+      if (args.length) return fail("Usage: undo nat address-group <id>.");
+      if (index < 0) return fail(`NAT address-group ${id} not found.`);
+      if (node.interfaces.some((iface) => iface.natOutbound?.some((rule) => rule.group === id))) {
+        return fail(`NAT address-group ${id} is in use. Undo its nat outbound bindings first.`);
+      }
+      groups.splice(index, 1);
+    } else {
+      const group = { id, start: args[0], end: args[1] };
+      if (args.length !== 2 || !validNatGroup(group)) return fail("Expected a unicast IPv4 range: nat address-group <id> <start-ip> <end-ip> (start <= end).");
+      if (natGroupOverlaps(group, groups)) return fail("NAT address-group overlaps another pool.");
+      if (index < 0) groups.push(group);
+      else groups[index] = group;
+    }
+    node.natAddressGroups = groups;
+  } else if (kind === "outbound") {
+    const iface = view.mode === "interface" && findExistingInterface(node, view.iface);
+    if (!iface) return fail("Use nat outbound in interface view.");
+    if (!validNatAcl(id)) return fail("NAT outbound requires an ACL number from 2000 to 3999.");
+    if (args.length && (args.length !== 2 || args[0] !== "address-group" || !validNatGroupId(args[1]))) {
+      return fail("Usage: [undo] nat outbound <acl> [address-group <0-255>].");
+    }
+    const group = args[1] || "";
+    const bindings = iface.natOutbound || [];
+    const index = bindings.findIndex((item) => item.acl === id);
+    if (undo) {
+      if (index < 0 || (group && bindings[index].group !== group)) return fail("No matching NAT outbound binding.");
+      bindings.splice(index, 1);
+    } else {
+      if (group && !view.importing && !groups.some((item) => item.id === group)) return fail(`NAT address-group ${group} not found.`);
+      const binding = { acl: id, group };
+      if (index < 0) bindings.push(binding);
+      else bindings[index] = binding;
+      const reason = natInactiveReason(node, iface, binding);
+      if (reason) warning = `Warning: NAT outbound inactive: ${reason}.`;
+    }
+    iface.natOutbound = bindings;
+  } else {
+    return fail(`Unsupported NAT command. ${natCommandHelp()}`);
+  }
+  refreshNatFlag(node);
+  return { handled: true, warning };
+}
+
+function natAddressGroupConfig(node) {
+  return (node.natAddressGroups || []).map(({ id, start, end }) => `nat address-group ${id} ${start} ${end}`);
+}
+
+function natOutboundConfig(iface) {
+  return (iface.natOutbound || []).map(({ acl, group }) => ` nat outbound ${acl}${group ? ` address-group ${group}` : ""}`);
+}
+
+function displayNatText(node, lower) {
+  const match = lower.match(/^display nat(?: (?:address-group(?: (all|\d+))?|outbound(?: all| interface (.+))?))?$/);
+  if (!match || (match[1] && match[1] !== "all" && !validNatGroupId(match[1]))) return `Error: ${natCommandHelp()}`;
+  const lines = [];
+  if (!lower.startsWith("display nat outbound")) {
+    const id = match[1];
+    const groups = natAddressGroupConfig(node).filter((line) => !id || id === "all" || line.startsWith(`nat address-group ${id} `));
+    if (!groups.length && id && id !== "all") return `Error: NAT address-group ${id} not found.`;
+    lines.push(...groups);
+  }
+  if (!lower.startsWith("display nat address-group")) {
+    const ifaces = match[2] ? [findExistingInterface(node, match[2])] : node.interfaces;
+    for (const iface of ifaces) {
+      if (!iface) return `Error: interface ${match[2]} not found.`;
+      if (!iface.natOutbound?.length) continue;
+      lines.push(`interface ${iface.name}`);
+      natOutboundConfig(iface).forEach((line, index) => {
+        const reason = natInactiveReason(node, iface, iface.natOutbound[index]);
+        lines.push(reason ? `${line} (inactive: ${reason})` : line);
+      });
+    }
+  }
+  return lines.join("\n") || "No matching NAT configuration.";
 }
 
 function ensureAclStore(node) {
@@ -1802,7 +2580,10 @@ function parseAclRule(cmd, fallbackSeq = 5) {
   let seq = fallbackSeq;
   if (/^\d+$/.test(parts[index])) seq = Number(parts[index++]);
   const action = parts[index++]?.toLowerCase();
-  const protocol = parts[index++]?.toLowerCase() || "ip";
+  // 基本 ACL 的 permit/deny 后直接跟 source，没有协议字段。
+  const protocol = /^(?:source|destination|dest|source-port|destination-port|dest-port|icmp-type|time-range|vpn-instance)$/i.test(parts[index] || "")
+    ? "ip"
+    : (parts[index++]?.toLowerCase() || "ip");
   if (!["permit", "deny"].includes(action)) return null;
   const rule = { seq, action, protocol, source: "any", sourceWildcard: "", sourcePort: "", destination: "any", destinationWildcard: "", destinationPort: "", icmpType: "", matches: 0, raw: String(cmd).trim() };
   while (index < parts.length) {
@@ -1965,8 +2746,8 @@ function applyAclCliCommand(node, view, cmd, lower) {
   if (view.mode === "interface" && lower.startsWith("undo traffic-filter ")) {
     const direction = lower.match(/^undo\s+traffic-filter\s+(inbound|outbound)/)?.[1];
     if (!direction) return { handled: true, error: "Error: usage undo traffic-filter inbound|outbound." };
-    const iface = findInterfaceByName(node, view.iface);
-    if (iface.trafficFilters) delete iface.trafficFilters[direction];
+    const iface = findExistingInterface(node, view.iface);
+    if (iface?.trafficFilters) delete iface.trafficFilters[direction];
     return { handled: true };
   }
   return { handled: false };
@@ -1975,16 +2756,24 @@ function applyAclCliCommand(node, view, cmd, lower) {
 function applyLocalUserCommand(node, cmd) {
   const parts = cmd.split(/\s+/);
   const user = getLocalUser(node, parts[1]);
-  if (parts[2] === "password") {
+  const field = parts[2]?.toLowerCase();
+  if (field === "password") {
     user.passwordType = parts[3] || "cipher";
     user.password = parts.slice(4).join(" ");
   }
-  if (parts[2] === "service-type") user.serviceType = parts.slice(3).join(" ");
-  if (parts[2] === "privilege" && parts[3] === "level") user.privilege = parts[4] || "";
+  if (field === "service-type") user.serviceType = parts.slice(3).join(" ");
+  if (field === "privilege" && parts[3]?.toLowerCase() === "level") user.privilege = parts[4] || "";
+}
+
+function parseVrrpCommand(lower) {
+  // 兼容分行命令以及旧版配置将 virtual-ip 和 priority 合在一行的写法。
+  const match = lower.match(/^vrrp vrid (\d+)(?: virtual-ip (\S+))?(?: priority (\d+))?$/);
+  if (!match || (!match[2] && !match[3]) || (match[2] && !validUnicastIpv4(match[2]))) return null;
+  return { vrid: match[1], virtualIp: match[2], priority: match[3] };
 }
 
 function applyTutorialCommand(node, context, cmd, lower) {
-  const iface = context.iface ? findInterfaceByName(node, context.iface) : null;
+  const iface = context.iface ? findExistingInterface(node, context.iface) : null;
   if (context.mode === "interface" && iface && lower.startsWith("description ")) {
     iface.desc = cmd.slice(12).trim();
     return true;
@@ -1992,21 +2781,23 @@ function applyTutorialCommand(node, context, cmd, lower) {
   if (context.mode === "interface" && iface && (lower === "stp edged-port enable" || lower === "stp edged enable")) {
     iface.stpEdged = true;
     node.stp.enabled = true;
+    node.protocols.STP = true;
     return true;
   }
   if (context.mode === "interface" && iface && lower.startsWith("vrrp vrid ")) {
-    iface.vrrp = iface.vrrp || {};
-    const parts = cmd.split(/\s+/);
-    iface.vrrp.vrid = parts[2];
-    if (lower.includes("virtual-ip")) iface.vrrp.virtualIp = parts.at(-1);
-    if (lower.includes("priority")) iface.vrrp.priority = parts.at(-1);
+    const vrrp = parseVrrpCommand(lower);
+    if (!vrrp) return false;
+    const { vrid, virtualIp, priority } = vrrp;
+    if (iface.vrrp?.vrid !== vrid) iface.vrrp = { vrid };
+    if (virtualIp) iface.vrrp.virtualIp = virtualIp;
+    if (priority) iface.vrrp.priority = priority;
     return true;
   }
   if (context.mode === "interface" && iface && lower.startsWith("eth-trunk ")) {
     iface.ethTrunk = cmd.split(/\s+/)[1];
     return true;
   }
-  if (context.mode === "interface" && iface && lower.startsWith("link-protocol ppp")) {
+  if (context.mode === "interface" && iface && lower === "link-protocol ppp") {
     iface.linkProtocol = "ppp";
     return true;
   }
@@ -2019,26 +2810,10 @@ function applyTutorialCommand(node, context, cmd, lower) {
     iface.portSecurity = cmd;
     return true;
   }
-  if (lower === "stp enable") {
+  const stp = lower.match(/^stp (mode|priority|root) (\S+)$/);
+  if (stp || lower === "stp enable") {
     node.stp.enabled = true;
-    node.protocols.STP = true;
-    return true;
-  }
-  if (lower.startsWith("stp mode ")) {
-    node.stp.enabled = true;
-    node.stp.mode = cmd.split(/\s+/).pop();
-    node.protocols.STP = true;
-    return true;
-  }
-  if (lower.startsWith("stp priority ")) {
-    node.stp.enabled = true;
-    node.stp.priority = cmd.split(/\s+/).pop();
-    node.protocols.STP = true;
-    return true;
-  }
-  if (lower.startsWith("stp root ")) {
-    node.stp.enabled = true;
-    node.stp.root = cmd.split(/\s+/).pop();
+    if (stp) node.stp[stp[1]] = stp[2];
     node.protocols.STP = true;
     return true;
   }
@@ -2055,41 +2830,16 @@ function applyTutorialCommand(node, context, cmd, lower) {
 }
 
 function applyUndoConfigCommand(node, context, cmd, lower) {
-  const iface = context.iface ? findInterfaceByName(node, context.iface) : null;
-  if (lower.startsWith("undo ip route-static ")) {
-    const [, , , dest, mask, nextHop] = cmd.split(/\s+/);
-    node.routes = (node.routes || []).filter((route) => !(route.dest === dest && route.mask === mask && (!nextHop || route.nextHop === nextHop)));
-    node.protocols.Static = Boolean(node.routes.length);
-    return true;
-  }
-  if (/^undo\s+vlan\s+(batch\s+)?\d+/.test(lower)) {
-    const removed = new Set(parseVlanList(cmd.replace(/^undo\s+vlan\s+(batch\s+)?/i, "")));
-    node.vlans = (node.vlans || []).filter((item) => !removed.has(String(item)));
-    return true;
-  }
+  const iface = context.iface ? findExistingInterface(node, context.iface) : null;
   if (context.mode !== "interface" || !iface) return false;
   if (lower === "undo ip address") {
     iface.ip = "";
     iface.mask = "";
-    return true;
-  }
-  if (lower === "undo port default vlan") {
-    iface.vlan = "1";
-    return true;
-  }
-  if (lower.startsWith("undo port trunk allow-pass vlan")) {
-    const remove = parseVlanList(cmd.replace(/^undo\s+port\s+trunk\s+allow-pass\s+vlan\s*/i, ""));
-    iface.trunkAllow = remove.length && !remove.includes("*")
-      ? (iface.trunkAllow || []).filter((vlan) => !remove.includes(String(vlan)))
-      : [];
+    delete node.dhcpLease;
     return true;
   }
   if (lower === "undo port link-type") {
-    iface.linkType = "access";
-    return true;
-  }
-  if (lower === "undo dot1q termination vid") {
-    iface.dot1q = "";
+    setInterfaceLinkType(node, iface, "access");
     return true;
   }
   if (lower === "undo arp broadcast enable") {
@@ -2100,6 +2850,10 @@ function applyUndoConfigCommand(node, context, cmd, lower) {
     iface.ospf = null;
     return true;
   }
+  if (lower === "undo ospf cost") {
+    delete iface.ospfCost;
+    return true;
+  }
   if (lower === "undo dhcp select global") {
     iface.dhcpSelect = "";
     return true;
@@ -2107,11 +2861,166 @@ function applyUndoConfigCommand(node, context, cmd, lower) {
   return false;
 }
 
+function staticPreference(route) {
+  const value = Number(route?.preference);
+  return Number.isInteger(value) && value >= 1 && value <= 255 ? value : 60;
+}
+
+function routeMaskKey(mask) {
+  return validMask(mask) ? String(maskToPrefix(mask)) : "";
+}
+
+function parseStaticRouteCommand(text, undo = false) {
+  const tokens = String(text || "").trim().split(/\s+/);
+  const start = undo ? 3 : 2;
+  if (tokens[0]?.toLowerCase() !== "undo" && undo) return null;
+  if (tokens[start - 2]?.toLowerCase() !== "ip" || tokens[start - 1]?.toLowerCase() !== "route-static") return null;
+  if (undo && tokens[0]?.toLowerCase() !== "undo") return null;
+  if (!undo && tokens[0]?.toLowerCase() !== "ip") return null;
+  if (tokens.length < start + 2) return null;
+  const dest = tokens[start];
+  const mask = tokens[start + 1];
+  if (!validIpv4(dest) || !validMask(mask) || routeMaskKey(mask) === "") return null;
+  let nextHop = "";
+  let index = start + 2;
+  if (tokens[index] && tokens[index].toLowerCase() !== "preference") {
+    nextHop = tokens[index++];
+    if (!validUnicastIpv4(nextHop) || ipToNumber(nextHop) === 0) return null;
+  }
+  if (!undo && !nextHop) return null;
+  let hasPreference = false;
+  let preference = "";
+  if (tokens[index]?.toLowerCase() === "preference") {
+    if (index + 1 >= tokens.length) return null;
+    hasPreference = true;
+    preference = tokens[index + 1];
+    index += 2;
+    if (!/^\d{1,3}$/.test(preference) || Number(preference) < 1 || Number(preference) > 255) return null;
+  }
+  if (index !== tokens.length) return null;
+  const canonicalMask = maskToDotted(maskToPrefix(mask));
+  return {
+    undo,
+    hasPreference,
+    route: {
+      dest: networkAddressOf(dest, canonicalMask),
+      mask: canonicalMask,
+      nextHop,
+      preference: hasPreference ? Number(preference) : 60
+    }
+  };
+}
+
+function addStaticRoute(node, route) {
+  node.routes = node.routes || [];
+  const index = node.routes.findIndex((item) =>
+    item.dest === route.dest && routeMaskKey(item.mask) === routeMaskKey(route.mask) && item.nextHop === route.nextHop);
+  if (index >= 0) node.routes[index] = route;
+  else node.routes.push(route);
+  node.protocols.Static = Boolean(node.routes.length);
+}
+
+function routeDisplayable(route) {
+  return validIpv4(route?.dest) && routeMaskKey(route?.mask) !== "" && validUnicastIpv4(route?.nextHop);
+}
+
+function staticRouteConfigLine(route) {
+  const pref = staticPreference(route);
+  return `ip route-static ${route.dest} ${route.mask} ${route.nextHop}${pref === 60 ? "" : ` preference ${pref}`}`;
+}
+
+function applyStaticRouteCliCommand(node, view, cmd, lower) {
+  if (!/^(?:undo )?ip route-static(?: |$)/.test(lower)) return { handled: false };
+  const undo = lower.startsWith("undo ");
+  const parsed = parseStaticRouteCommand(cmd, undo);
+  if (!parsed) return { handled: true, error: "Error: incomplete or invalid static route." };
+  if (undo) {
+    const { route } = parsed;
+    node.routes = (node.routes || []).filter((item) =>
+      !(item.dest === route.dest && routeMaskKey(item.mask) === routeMaskKey(route.mask) &&
+        (!route.nextHop || item.nextHop === route.nextHop) &&
+        (!parsed.hasPreference || staticPreference(item) === route.preference)));
+    node.protocols.Static = Boolean(node.routes.length);
+  } else {
+    addStaticRoute(node, parsed.route);
+  }
+  return { handled: true };
+}
+
+function applyOspfCliCommand(node, view, cmd, lower) {
+  lower = lower.replace(/\s+/g, " ");
+  if (view.mode === "interface") {
+    if (!/^(?:undo )?ospf(?: |$)/.test(lower)) return { handled: false };
+    const iface = findExistingInterface(node, view.iface);
+    if (!iface) return { handled: true, error: `Error: interface ${view.iface} not found.` };
+    if (lower === "undo ospf enable") { iface.ospf = null; return { handled: true }; }
+    if (lower === "undo ospf cost") { delete iface.ospfCost; return { handled: true }; }
+    if (lower.startsWith("ospf cost ") || lower === "ospf cost") {
+      if (!setOspfCost(iface, lower)) return { handled: true, error: "Error: OSPF cost must be between 1 and 65535." };
+      return { handled: true };
+    }
+    if (lower.startsWith("ospf enable ")) {
+      const parts = lower.split(" ");
+      const process = parts[2] || "1";
+      const area = parts[3] === "area" ? parts[4] : parts[4] || "0";
+      if (!/^[1-9]\d{0,4}$/.test(process) || Number(process) > 65535 || ospfAreaId(area) === null) {
+        return { handled: true, error: "Error: usage ospf enable <process-id> area <area-id>." };
+      }
+      iface.ospf = { process, area };
+      node.protocols.OSPF = true;
+      return { handled: true };
+    }
+    return { handled: true, error: "Error: invalid OSPF interface command." };
+  }
+  if (/^ospf(?: |$)/.test(lower)) {
+    const match = lower.match(/^ospf(?: (\d+))?(?: router-id (\S+))?$/);
+    if (!match) return { handled: true, error: "Error: usage ospf [process-id] [router-id <ip>]." };
+    const process = match[1] || node.ospf.process || "1";
+    if (!/^[1-9]\d{0,4}$/.test(process) || Number(process) > 65535) {
+      return { handled: true, error: "Error: OSPF process ID must be between 1 and 65535." };
+    }
+    if (match[2] && (!validIpv4(match[2]) || ipToNumber(match[2]) === 0)) {
+      return { handled: true, error: "Error: invalid OSPF router-id." };
+    }
+    node.protocols.OSPF = true;
+    node.ospf.process = process;
+    if (match[2]) node.ospf.routerId = match[2];
+    view.mode = "ospf";
+    view.ospf = node.ospf.process;
+    return { handled: true };
+  }
+  if (["ospf", "ospf-area"].includes(view.mode) && /^area(?: |$)/.test(lower)) {
+    const parts = lower.split(" ");
+    if (parts.length !== 2 || ospfAreaId(parts[1]) === null) {
+      return { handled: true, error: "Error: invalid OSPF area ID." };
+    }
+    if (!node.ospf.areas.includes(parts[1])) node.ospf.areas.push(parts[1]);
+    view.mode = "ospf-area";
+    view.area = parts[1];
+    return { handled: true };
+  }
+  if (["ospf", "ospf-area"].includes(view.mode) && /^network(?: |$)/.test(lower)) {
+    const parts = lower.split(" ");
+    const [, network, wildcard] = parts;
+    if (parts.length !== 3 || !validIpv4(network) || !(wildcard === "0" || validIpv4(wildcard))) {
+      return { handled: true, error: "Error: usage network <ip> <wildcard-mask>." };
+    }
+    const area = view.area || "0";
+    node.protocols.OSPF = true;
+    if (!node.ospf.networks.some((n) => n.area === area && n.network === network && n.wildcard === wildcard)) {
+      node.ospf.networks.push({ network, wildcard, area });
+    }
+    return { handled: true };
+  }
+  return { handled: false };
+}
+
 function vrpPrompt(node, session) {
   if (session.mode === "interface") return `[${node.name}-${session.iface}]`;
   if (session.mode === "vlan") return `[${node.name}-vlan${session.vlan}]`;
   if (session.mode === "ospf-area") return `[${node.name}-ospf-${session.ospf}-area-${session.area}]`;
   if (session.mode === "ospf") return `[${node.name}-ospf-${session.ospf}]`;
+  if (session.mode === "rip") return `[${node.name}-rip-${session.rip}]`;
   if (session.mode === "acl") return `[${node.name}-acl-${session.acl}]`;
   if (session.mode === "ip-pool") return `[${node.name}-ip-pool-${session.pool}]`;
   if (session.mode === "aaa") return `[${node.name}-aaa]`;
@@ -2158,13 +3067,17 @@ function bindEndpointWindow(win, node) {
     });
   });
   win.querySelector("[data-apply-pc]").addEventListener("click", () => applyEndpointConfig(win, node));
-  win.querySelector("[data-dhcp-pc]").addEventListener("click", () => {
-    const host = 100 + Math.floor(Math.random() * 80);
-    win.querySelector(`#pcIp-${node.id}`).value = `192.168.1.${host}`;
-    win.querySelector(`#pcMask-${node.id}`).value = "255.255.255.0";
-    win.querySelector(`#pcGateway-${node.id}`).value = "192.168.1.1";
-    win.querySelector(`#pcDns-${node.id}`).value = "8.8.8.8";
-    applyEndpointConfig(win, node);
+  win.querySelector("[data-dhcp-pc]")?.addEventListener("click", () => {
+    const lease = requestDhcpLease(node);
+    if (!lease.ok) return toast(lease.reason);
+    win.querySelector(`#pcIp-${node.id}`).value = lease.ip;
+    win.querySelector(`#pcMask-${node.id}`).value = lease.mask;
+    win.querySelector(`#pcGateway-${node.id}`).value = lease.gateway;
+    win.querySelector(`#pcDns-${node.id}`).value = lease.dns;
+    updateEndpointNotes(node);
+    log("ok", node.type === "client" ? "CLIENT" : "PC", `${node.name} 已通过 DHCP 获取地址 ${lease.ip}`);
+    renderAll();
+    toast(`已从 ${lease.server.name} 的地址池 ${lease.pool.name} 获取地址 ${lease.ip}`);
   });
   win.querySelector("[data-clear-pc]").addEventListener("click", () => {
     [`pcIp-${node.id}`, `pcMask-${node.id}`, `pcGateway-${node.id}`, `pcDns-${node.id}`].forEach((id) => (win.querySelector(`#${id}`).value = ""));
@@ -2217,10 +3130,30 @@ function bindEchoPrompt(form, promptFn) {
   return update;
 }
 
+function endpointConfigInterface(node) {
+  return node?.interfaces?.find((i) => i.name === node.dhcpLease?.ifaceName)
+    || node?.interfaces?.find((i) => i.ip)
+    || node?.interfaces?.[0]
+    || null;
+}
+
+function applyInterfaceInput(node, iface, ip, mask) {
+  if (ip ? !validInterfaceAddress(ip, mask) : !validMask(mask)) {
+    toast("请输入有效的 IPv4 单播地址和子网掩码。");
+    return false;
+  }
+  const before = node.rawConfig && buildStructuredConfig(node);
+  Object.assign(iface, { ip, mask });
+  delete node.dhcpLease;
+  syncEditedConfig(node, before);
+  return true;
+}
+
 function applyEndpointConfig(win, node) {
-  const iface = node.interfaces[0];
-  iface.ip = win.querySelector(`#pcIp-${node.id}`).value.trim();
-  iface.mask = win.querySelector(`#pcMask-${node.id}`).value.trim();
+  const ip = win.querySelector(`#pcIp-${node.id}`).value.trim();
+  const mask = win.querySelector(`#pcMask-${node.id}`).value.trim();
+  const iface = endpointConfigInterface(node);
+  if (!iface || !applyInterfaceInput(node, iface, ip, mask)) return;
   node.gateway = win.querySelector(`#pcGateway-${node.id}`).value.trim();
   node.dns = win.querySelector(`#pcDns-${node.id}`).value.trim();
   node.mac = win.querySelector(`#pcMac-${node.id}`).value.trim();
@@ -2468,13 +3401,25 @@ function runEndpointCommand(win, node, cmd) {
   const lower = cmd.toLowerCase();
   if (lower === "help" || lower === "?") {
     appendPcConsole(out, node.type === "client"
-      ? "ipconfig | ping <name|ip|domain> | nslookup <domain> | http <host[:port][/path]> | ftp <host> | arp -a | route print | clear"
-      : "ipconfig | ping <name|ip|domain> | nslookup <domain> | arp -a | route print | clear");
+      ? "ipconfig [/all|/renew|/release] | ping <name|ip|domain> | tracert <name|ip|domain> | nslookup <domain> | http <host[:port][/path]> | ftp <host[:port]> | arp -a | route print | clear"
+      : "ipconfig [/all|/renew|/release] | ping <name|ip|domain> | tracert <name|ip|domain> | nslookup <domain> | arp -a | route print | clear");
   } else if (lower === "clear") {
     out.textContent = "";
   } else if (lower === "ipconfig" || lower === "ipconfig /all") {
-    const iface = node.interfaces[0] || {};
-    appendPcConsole(out, `Ethernet adapter Ethernet0/0/1:\n   Physical Address. . . . . . . . : ${node.mac || fakeMac(node.id)}\n   IPv4 Address. . . . . . . . . . : ${iface.ip || "0.0.0.0"}\n   Subnet Mask . . . . . . . . . . : ${iface.mask || "0.0.0.0"}\n   Default Gateway . . . . . . . . : ${node.gateway || "0.0.0.0"}\n   DNS Servers . . . . . . . . . . : ${node.dns || "0.0.0.0"}`);
+    const active = (node.interfaces || []).filter((i) => i.ip);
+    const list = active.length ? active : [endpointConfigInterface(node) || { name: "Ethernet0/0/1" }];
+    const blocks = list.map((iface) => {
+      const label = /^wlan/i.test(iface.name || "") ? `WLAN adapter ${iface.name}` : `Ethernet adapter ${iface.name || "Ethernet0/0/1"}`;
+      return `${label}:\n   Physical Address. . . . . . . . : ${node.mac || fakeMac(node.id)}\n   IPv4 Address. . . . . . . . . . : ${iface.ip || "0.0.0.0"}\n   Subnet Mask . . . . . . . . . . : ${iface.mask || "0.0.0.0"}\n   Default Gateway . . . . . . . . : ${node.gateway || "0.0.0.0"}\n   DNS Servers . . . . . . . . . . : ${node.dns || "0.0.0.0"}`;
+    });
+    appendPcConsole(out, blocks.join("\n\n"));
+  } else if (lower === "ipconfig /renew") {
+    const lease = requestDhcpLease(node);
+    appendPcConsole(out, lease.ok
+      ? `DHCP request sent. Assigned ${lease.ip}/${maskToPrefix(lease.mask)} from ${lease.server.name} pool ${lease.pool.name}.`
+      : `DHCP renew failed: ${lease.reason}`);
+  } else if (lower === "ipconfig /release") {
+    appendPcConsole(out, releaseDhcpLease(node) ? "DHCP lease released." : "No DHCP lease to release.");
   } else if (lower.startsWith("ping ")) {
     const target = cmd.slice(5).trim();
     const targetInfo = findEndpointTargetInfo(target, node);
@@ -2483,6 +3428,15 @@ function runEndpointCommand(win, node, cmd) {
     else {
       const packet = runPing(node.id, dest.id, { destIp: targetInfo.ip });
       playPcPing(out, packet, dest, target);
+    }
+  } else if (lower.startsWith("tracert ") || lower.startsWith("traceroute ")) {
+    const target = cmd.replace(/^(tracert|traceroute)\s+/i, "").trim();
+    const targetInfo = findEndpointTargetInfo(target, node);
+    const dest = targetInfo?.node;
+    if (!dest) appendPcConsole(out, `Unable to resolve target system name ${target}.`);
+    else {
+      const trace = runTracert(node.id, dest.id, { destIp: targetInfo.ip });
+      appendPcConsole(out, formatPcTracert(trace, dest, target));
     }
   } else if (lower.startsWith("nslookup ")) {
     const host = cmd.slice(9).trim();
@@ -2502,17 +3456,24 @@ function runEndpointCommand(win, node, cmd) {
       appendPcConsole(out, "FTP 功能属于 Client 设备，请使用 Client 连接 FTP Server。");
       return;
     }
-    const target = cmd.slice(4).trim().split(/[/:]/)[0];
+    const address = cmd.slice(4).trim().match(/^([^:/]+)(?::(\d+))?(?:\/.*)?$/);
+    if (!address || (address[2] && (Number(address[2]) < 1 || Number(address[2]) > 65535))) {
+      appendPcConsole(out, "ftp: invalid host or port");
+      return;
+    }
+    const [, target, portText] = address;
     const targetInfo = findEndpointTargetInfo(target, node);
     const dest = targetInfo?.node;
     const services = dest ? ensureServerServices(dest) : null;
     if (!dest || dest.type !== "server") appendPcConsole(out, `ftp: unknown host ${target}`);
     else {
-      const control = endpointReachabilityStatus(node.id, dest.id, { protocol: "tcp", destinationPort: services.ftp.port || 21, destIp: targetInfo.ip, countAcl: true });
+      const servicePort = Number(services.ftp.port) || 21;
+      const port = portText ? Number(portText) : servicePort;
+      const control = serviceDeliveryStatus(node.id, dest.id, { protocol: "tcp", destinationPort: port, destIp: targetInfo.ip, countAcl: true });
       if (!control.ok) appendPcConsole(out, `ftp: connect to ${target}: Network is unreachable (${control.reason})`);
-      else if (!services.ftp.enabled) appendPcConsole(out, `ftp: connect to ${dest.name}: Connection refused`);
+      else if (!services.ftp.enabled || port !== servicePort) appendPcConsole(out, `ftp: connect to ${dest.name}: Connection refused`);
       else {
-        const data = endpointReachabilityStatus(node.id, dest.id, { protocol: "tcp", destinationPort: 20, destIp: targetInfo.ip, countAcl: true });
+        const data = serviceDeliveryStatus(node.id, dest.id, { protocol: "tcp", destinationPort: 20, destIp: targetInfo.ip, countAcl: true });
         if (!data.ok) appendPcConsole(out, `Connected to ${dest.name}.\n220 ${dest.name} FTP service ready\nUser: ${services.ftp.user}\n230 Login successful\n425 Can't open data connection. (${data.reason})`);
         else appendPcConsole(out, `Connected to ${dest.name}.\n220 ${dest.name} FTP service ready\nUser: ${services.ftp.user}\n230 Login successful\nRemote directory: /${services.ftp.root}\n${formatFtpListing(services.ftp)}`);
       }
@@ -2531,7 +3492,7 @@ function simulateHttpRequest(sourceNode, target, port = 80, url = "/") {
   const dest = targetInfo?.node;
   const services = dest ? ensureServerServices(dest) : null;
   if (!dest || dest.type !== "server") return `HttpClient Error: could not resolve host ${target}.`;
-  const reachable = endpointReachabilityStatus(sourceNode.id, dest.id, { protocol: "tcp", destinationPort: port || 80, destIp: targetInfo.ip, countAcl: true });
+  const reachable = serviceDeliveryStatus(sourceNode.id, dest.id, { protocol: "tcp", destinationPort: port || 80, destIp: targetInfo.ip, countAcl: true });
   if (!reachable.ok) return `HttpClient Error: ${target} network unreachable. (${reachable.reason})`;
   if (!services.http.enabled) return `HttpClient Error: ${dest.name} HTTP service disabled.`;
   if (Number(services.http.port) !== Number(port)) return `HttpClient Error: ${dest.name} has no HTTP service on port ${port}.`;
@@ -2605,6 +3566,7 @@ function findEndpointTargetInfo(target, sourceNode) {
     const iface = direct.interfaces.find((item) => item.ip === target);
     return { node: direct, ip: iface?.ip || primaryIp(direct) };
   }
+  if (validIpv4(target)) return null;
   const resolvedIp = resolveDnsName(target, sourceNode);
   if (!resolvedIp) return null;
   const resolved = state.nodes.find((n) => n.interfaces.some((i) => i.ip === resolvedIp)) || null;
@@ -2623,7 +3585,9 @@ function resolveDnsName(host, sourceNode) {
     return node.interfaces.some((iface) => iface.ip === preferredDns);
   });
   for (const server of servers) {
-    if (sourceNode && sourceNode.id !== server.id && !endpointReachable(sourceNode.id, server.id, { protocol: "udp", destinationPort: 53 })) continue;
+    if (sourceNode && sourceNode.id !== server.id && !endpointReachable(sourceNode.id, server.id, {
+      protocol: "udp", destinationPort: 53, destIp: preferredDns || primaryIp(server), countAcl: true
+    })) continue;
     const records = server.services?.dns?.records || {};
     if (records[name]) return records[name];
   }
@@ -2631,7 +3595,15 @@ function resolveDnsName(host, sourceNode) {
 }
 
 function endpointReachable(sourceId, destId, flow = {}) {
-  return endpointReachabilityStatus(sourceId, destId, flow).ok;
+  return serviceDeliveryStatus(sourceId, destId, flow).ok;
+}
+
+function serviceDeliveryStatus(sourceId, destId, flow) {
+  const status = endpointReachabilityStatus(sourceId, destId, flow);
+  if (!status.ok) return status;
+  // 服务请求只在必然丢包时失败；ICMP 则保留逐次探测和逐跳超时信息。
+  const reason = totalLossReason(status.path, status.returnPath);
+  return reason ? { ...status, ok: false, reason } : status;
 }
 
 function endpointReachabilityStatus(sourceId, destId, flow = {}) {
@@ -2646,7 +3618,8 @@ function endpointReachabilityStatus(sourceId, destId, flow = {}) {
     return { ok: false, path: [], reason: `${missing.name} 未配置 IP 地址` };
   }
 
-  const routedPath = findPath(sourceId, destId, normalizedFlow);
+  const forward = {};
+  const routedPath = findPath(sourceId, destId, normalizedFlow, forward);
   const trafficPath = routedPath.length ? routedPath : findTrafficPath(sourceId, destId);
   if (!trafficPath.length) {
     const physicalPath = findPhysicalPath(sourceId, destId);
@@ -2664,7 +3637,7 @@ function endpointReachabilityStatus(sourceId, destId, flow = {}) {
     return { ok: false, path: trafficPath, reason };
   }
 
-  const forwardBlocked = aclBlocksPath(source, dest, trafficPath, normalizedFlow, { count: Boolean(flow.countAcl) });
+  const forwardBlocked = aclBlocksPath(source, dest, trafficPath, normalizedFlow, { count: Boolean(flow.countAcl), segments: forward.segments });
   if (forwardBlocked) return { ok: false, path: trafficPath, reason: formatAclBlockReason(forwardBlocked) };
 
   const returnPath = [...trafficPath].reverse();
@@ -2676,27 +3649,49 @@ function endpointReachabilityStatus(sourceId, destId, flow = {}) {
     destinationPort: normalizedFlow.sourcePort || "",
     icmpType: normalizedFlow.protocol === "icmp" ? "echo-reply" : normalizedFlow.icmpType
   };
-  const returnRouteReason = routeFailureReason(returnPath, returnFlow);
-  if (returnRouteReason) return { ok: false, path: trafficPath, reason: `返回路径：${returnRouteReason}` };
+  let activeReturnPath = returnPath;
+  const reverse = analyzePathSegments(returnPath, returnFlow);
+  const returnRouteReason = reverse.reason;
+  if (returnRouteReason) {
+    const altReturnPath = findPath(destId, sourceId, returnFlow, reverse);
+    if (!altReturnPath.length) return { ok: false, path: trafficPath, reason: `返回路径：${returnRouteReason}` };
+    activeReturnPath = altReturnPath;
+  }
 
-  const returnBlocked = aclBlocksPath(dest, source, returnPath, returnFlow, { count: Boolean(flow.countAcl) });
+  const returnBlocked = aclBlocksPath(dest, source, activeReturnPath, returnFlow, { count: Boolean(flow.countAcl), segments: reverse.segments });
   if (returnBlocked) return { ok: false, path: trafficPath, reason: `返回路径：${formatAclBlockReason(returnBlocked)}` };
 
-  return { ok: true, path: trafficPath, reason: "" };
+  if (flow.countAcl && pathLossPercent(trafficPath) < 100 && pathLossPercent(activeReturnPath) < 100) {
+    learnDeliveredFrames(trafficPath, forward.segments);
+    learnDeliveredFrames(activeReturnPath, reverse.segments);
+  }
+  return { ok: true, path: trafficPath, returnPath: activeReturnPath, reason: "" };
 }
 
 function aclBlocksPath(source, dest, path, flow = {}, options = {}) {
   const sourceIp = flow.sourceIp || primaryIp(source);
   const destIp = flow.destIp || primaryIp(dest);
   if (!sourceIp || !destIp) return null;
+  const segments = options.segments || analyzePathSegments(path, flow).segments;
+  // 按路径下标而不是设备 ID 关联接口：单臂路由两次经过同一交换机。
+  const inbound = new Map(segments.map(seg => [seg.end, seg.rxIface]));
+  const outbound = new Map(segments.map(seg => [seg.start, seg.txIface]));
   for (let index = 0; index < path.length; index += 1) {
     const node = getNode(path[index]);
     if (!node) continue;
     const prev = path[index - 1];
     const next = path[index + 1];
     const checks = [];
-    if (prev) checks.push({ direction: "inbound", iface: interfaceToward(node, prev) });
-    if (next) checks.push({ direction: "outbound", iface: interfaceToward(node, next) });
+    if (prev) {
+      for (const iface of new Set([interfaceToward(node, prev), inbound.get(index)])) {
+        if (iface) checks.push({ direction: "inbound", iface });
+      }
+    }
+    if (next) {
+      for (const iface of new Set([outbound.get(index), interfaceToward(node, next)])) {
+        if (iface) checks.push({ direction: "outbound", iface });
+      }
+    }
     for (const check of checks) {
       const aclId = check.iface?.trafficFilters?.[check.direction];
       if (!aclId) continue;
@@ -2779,7 +3774,7 @@ function ipToNumber(ip) {
 }
 
 function primaryIp(node) {
-  return node?.interfaces?.find((iface) => iface.ip)?.ip || "";
+  return node?.interfaces?.find(activeIpInterface)?.ip || node?.interfaces?.find((iface) => iface.ip)?.ip || "";
 }
 
 function formatServerServices(node) {
@@ -2827,7 +3822,7 @@ function pcPingLines(packet, dest, target = "") {
     ? `${target} [${targetIp}]`
     : targetIp;
   const header = `Pinging ${targetLabel} with 32 bytes of data:`;
-  const probes = Array.isArray(packet.probes) ? packet.probes.slice(0, 4) : [];
+  const probes = Array.isArray(packet.probes) ? packet.probes : [];
   if (probes.length) {
     const ttl = Math.max(1, 128 - Math.max(0, String(packet.path || "").split(" -> ").filter(Boolean).length - 1));
     const received = probes.filter((probe) => probe.ok).length;
@@ -3158,8 +4153,13 @@ function topologyHealthItems() {
   });
 
   state.nodes.filter((node) => ["pc", "client", "server"].includes(node.type)).forEach((node) => {
-    const iface = node.interfaces.find((item) => item.ip);
-    if (!iface || node.gateway || !state.links.some((link) => link.a === node.id || link.b === node.id)) return;
+    if (!linksAt(node.id).length) return;
+    const iface = node.interfaces.find(activeIpInterface);
+    if (!iface) {
+      items.push({ level: "warn", title: `${node.name} 缺少有效 IP`, detail: "检查接口状态、IPv4 地址与掩码", kind: "node", id: node.id });
+      return;
+    }
+    if (node.gateway) return;
     items.push({
       level: "warn",
       title: `${node.name} 缺少网关`,
@@ -3261,7 +4261,11 @@ function nodeInspector(node) {
 }
 
 function portRow(port, index) {
-  return `<div class="port-row"><strong>${escapeHtml(port.name)}</strong><span>${escapeHtml(port.ip || "未配置")} ${port.vlan ? `VLAN ${escapeHtml(port.vlan)}` : ""}</span><button data-port="${index}">${port.status === "up" ? "Up" : "Down"}</button></div>`;
+  const type = port.linkType || "access";
+  const vlanBadge = type === "hybrid"
+    ? `Hybrid PVID ${interfacePvid(port)}`
+    : (type === "trunk" ? `Trunk ${formatVlanList(trunkVlanList(port)) || "none"}` : (port.vlan ? `VLAN ${port.vlan}` : ""));
+  return `<div class="port-row"><strong>${escapeHtml(port.name)}</strong><span>${escapeHtml(port.ip || "未配置")} ${escapeHtml(vlanBadge)}</span><button data-port="${index}">${port.status === "up" ? "Up" : "Down"}</button></div>`;
 }
 
 function bindNodeInspector(node) {
@@ -3274,17 +4278,13 @@ function bindNodeInspector(node) {
     updatePrompt();
   });
   $("nodeIp").addEventListener("change", (e) => {
-    const before = node.rawConfig && buildStructuredConfig(node);
     const iface = node.interfaces.find((i) => i.ip) || node.interfaces[0];
-    iface.ip = e.target.value.trim();
-    syncEditedConfig(node, before);
+    if (!applyInterfaceInput(node, iface, e.target.value.trim(), iface.mask)) return void (e.target.value = iface.ip);
     renderAll();
   });
   $("nodeMask").addEventListener("change", (e) => {
-    const before = node.rawConfig && buildStructuredConfig(node);
     const iface = node.interfaces.find((i) => i.ip) || node.interfaces[0];
-    iface.mask = e.target.value.trim();
-    syncEditedConfig(node, before);
+    if (!applyInterfaceInput(node, iface, iface.ip, e.target.value.trim())) return void (e.target.value = iface.mask);
     renderAll();
   });
   $("nodeNotes").addEventListener("change", (e) => {
@@ -3337,7 +4337,7 @@ function linkInspector(link) {
     <div class="field"><label>${escapeHtml(b?.name || "端点 B")} 网口</label><select id="linkBPort">${b ? portOptions(b, link.bPort) : ""}</select></div>
     <div class="field"><label>带宽 Mbps</label><input id="linkBandwidth" type="number" min="1" value="${escapeHtml(link.bandwidth)}" /></div>
     <div class="field"><label>线缆类型</label><select id="linkCable">
-      ${["Auto", "Copper", "Ethernet", "Fiber", "Serial", "Console"].map((c) => `<option ${link.cable === c ? "selected" : ""}>${c}</option>`).join("")}
+      ${["Auto", "Copper", "Ethernet", "Fiber", "Serial", "Wireless", "Console"].map((c) => `<option ${link.cable === c ? "selected" : ""}>${c}</option>`).join("")}
     </select></div>
     <div class="field"><label>时延 ms</label><input id="linkLatency" type="number" min="0" value="${escapeHtml(link.latency)}" /></div>
     <div class="field"><label>丢包 %</label><input id="linkLoss" type="number" min="0" max="100" value="${escapeHtml(link.loss)}" /></div>
@@ -3435,6 +4435,7 @@ function buildConfig(node) {
 function indexConfigFields(text) {
   const lines = text.split(/\r?\n/);
   const fields = new Map(), headings = new Map();
+  const natCommands = [];
   let section = "", seq = 0;
   lines.forEach((raw, index) => {
     const line = normalizeConfigLine(raw).replace(/\s+/g, " ");
@@ -3445,37 +4446,63 @@ function indexConfigFields(text) {
     }
     const command = line.toLowerCase();
     let key = command;
-    if (/^(interface |ip pool |user-interface |acl |aaa$|ospf(?: \d+)?(?: router-id \S+)?$)/.test(command)) {
+    if (/^(interface |ip pool |user-interface |acl |aaa$|ospf(?: \d+)?(?: router-id \S+)?$|rip(?: \d+)?$|vlan \d+$)/.test(command)) {
       if (command.startsWith("interface ")) section = `interface ${normalizeInterfaceName(line.slice(10))}`;
       else if (command.startsWith("acl ")) section = `acl ${parseAclNumber(line)}`;
       else if (command.startsWith("ospf")) section = "ospf";
-      else section = line;
+      else if (command.startsWith("rip")) section = "rip";
+      else if (command.startsWith("vlan ")) section = `vlan ${command.split(" ")[1]}`;
+      else section = command.startsWith("ip pool ") ? line : command;
       headings.set(section, index);
       key = "@";
       seq = 0;
-    } else if (/^(sysname |ip route-static |vlan (?:batch |\d)|dhcp enable$|bpdu enable$)/.test(command)) {
+    } else if (/^(?:undo )?nat(?: |$)/.test(command)) {
+      natCommands.push({ section, index, command });
+      key = command.match(/^(?:undo )?(nat (?:outbound|address-group) \d+)\b/)?.[1] || command;
+    } else if (/^(sysname |ip route-static |vlan batch |dhcp enable$|bpdu enable$)/.test(command)) {
       section = "";
       if (command.startsWith("sysname ")) key = "sysname";
       if (command.startsWith("vlan ")) key = "vlan";
+      if (command.startsWith("ip route-static ")) {
+        const parsed = parseStaticRouteCommand(line, false);
+        if (parsed) key = `ip route-static ${parsed.route.dest} ${parsed.route.mask} ${parsed.route.nextHop}`;
+      }
     } else if (section.startsWith("interface ")) {
-      key = command.match(/^(?:ip address|description|port default vlan|port link-type|port trunk allow-pass vlan|traffic-filter (?:inbound|outbound)|ospf enable|dot1q termination vid|dhcp select|vrrp vrid|eth-trunk|link-protocol)\b/)?.[0] || command;
+      key = command.match(/^(?:ip address|description|traffic-filter (?:inbound|outbound)|ospf enable|dhcp select|vrrp vrid|eth-trunk|link-protocol)\b/)?.[0] || command;
+      // 端口模式、增量放行与 undo 必须按完整顺序一起替换，避免原文残留的 all 或 undo 覆盖新值。
+      if (/^(?:undo )?(?:port (?:default vlan|link-type|trunk (?:pvid|allow-pass) vlan|hybrid (?:(?:pvid|tagged|untagged) )?vlan)|mac-vlan enable)\b/.test(command)) key = "port vlan";
+      if (/^(?:undo )?dot1q termination vid\b/.test(command)) key = "dot1q termination vid";
       if (/^(?:undo )?shutdown$/.test(command)) key = "shutdown";
+      if (command.startsWith("ospf cost ")) key = "ospf cost";
+      if (key === "ip address" && !/^ip address [\d.]+(?: [\d.]+)?$/.test(command)) key = command;
+      if (key === "vrrp vrid") {
+        const vrrp = parseVrrpCommand(command);
+        key = vrrp ? `vrrp vrid ${vrrp.vrid}` : command;
+      }
     } else if (section.startsWith("acl ") && command.startsWith("rule ")) {
       const number = command.match(/^rule (\d+) /)?.[1];
       const id = number === undefined ? seq + 5 : Number(number);
       seq = Math.max(seq, id);
       key = `rule ${id}`;
     } else if (section === "ospf" && /^(area|network) /.test(command)) key = "areas";
+    else if (section === "rip") {
+      if (command.startsWith("version ")) key = "version";
+      else if (/^(?:undo )?summary$/.test(command)) key = "summary";
+      else if (command.startsWith("network ")) key = command;
+      else if (command.startsWith("silent-interface ")) key = command;
+    } else if (section.startsWith("vlan ") && command.startsWith("mac-vlan mac-address ")) {
+      key = `mac-vlan ${normalizeMac(command.split(" ")[2] || "")}`;
+    }
     else if (section.startsWith("ip pool ")) key = command.split(" ")[0];
     else if (section.startsWith("user-interface ") && command.startsWith("authentication-mode ")) key = "authentication-mode";
-    else if (section === "aaa" && command.startsWith("local-user ")) key = line.split(" ").slice(0, 3).join(" ");
+    else if (section === "aaa" && command.startsWith("local-user ")) key = `local-user ${line.split(" ")[1]} ${command.split(" ")[2] || ""}`;
     const id = `${section}\t${key}`;
     if (!fields.has(id)) fields.set(id, { section, indices: [], values: [] });
     const field = fields.get(id);
     field.indices.push(index);
     field.values.push(raw);
   });
-  return { lines, fields, headings };
+  return { lines, fields, headings, natCommands };
 }
 
 function syncEditedConfig(node, before) {
@@ -3495,8 +4522,13 @@ function syncEditedConfig(node, before) {
     original?.indices.forEach((i) => removed.add(i));
     if (!field) continue;
     const { section } = field;
-    const values = id === "\tvlan" ? [`vlan batch ${node.vlans.join(" ")}`] : field.values;
+    const values = id === "\tvlan" ? [`vlan batch ${formatVlanBatch(node.vlans)}`] : field.values;
     if (original) append(insertions, original.indices[0], values);
+    else if (id.includes("\tnat outbound ") && raw.headings.has(section)) {
+      // 绑定按配置顺序匹配；不能把新绑定插到已有规则前面。
+      const last = raw.natCommands.findLast((item) => item.section === section);
+      append(insertions, (last?.index ?? raw.headings.get(section)) + 1, values);
+    }
     else if (raw.headings.has(section)) append(insertions, raw.headings.get(section) + 1, values);
     else append(additions, section, values);
   }
@@ -3519,60 +4551,82 @@ function syncEditedConfig(node, before) {
   node.rawConfig = lines.join(node.rawConfig.includes("\r\n") ? "\r\n" : "\n");
 }
 
+function interfaceConfigLines(p) {
+  return [
+    `interface ${p.name}`,
+    p.desc ? ` description ${p.desc}` : "",
+    p.ip ? ` ip address ${p.ip} ${p.mask || "24"}` : "",
+    ...interfaceVlanConfigLines(p),
+    p.dot1q ? ` dot1q termination vid ${p.dot1q}` : "",
+    p.arpBroadcast ? " arp broadcast enable" : "",
+    p.ospf ? ` ospf enable ${p.ospf.process} area ${p.ospf.area}` : "",
+    p.ospfCost ? ` ospf cost ${p.ospfCost}` : "",
+    p.dhcpSelect ? ` dhcp select ${p.dhcpSelect}` : "",
+    p.trafficFilters?.inbound ? ` traffic-filter inbound acl ${p.trafficFilters.inbound}` : "",
+    p.trafficFilters?.outbound ? ` traffic-filter outbound acl ${p.trafficFilters.outbound}` : "",
+    ...natOutboundConfig(p),
+    p.stpEdged ? " stp edged-port enable" : "",
+    p.vrrp ? ` vrrp vrid ${p.vrrp.vrid}${p.vrrp.virtualIp ? ` virtual-ip ${p.vrrp.virtualIp}` : ""}${p.vrrp.priority ? ` priority ${p.vrrp.priority}` : ""}` : "",
+    p.ethTrunk ? ` eth-trunk ${p.ethTrunk}` : "",
+    p.linkProtocol ? ` link-protocol ${p.linkProtocol}` : "",
+    ...(p.ppp || []).map((line) => ` ${line}`),
+    p.portSecurity ? ` ${p.portSecurity}` : "",
+    p.status === "down" ? " shutdown" : " undo shutdown"
+  ].filter(Boolean);
+}
+
+function stpConfigLines(node) {
+  return [
+    node.stp.enabled || node.protocols.STP || node.protocols.MSTP ? "stp enable" : "",
+    node.stp.mode ? `stp mode ${node.stp.mode}` : "",
+    node.stp.priority ? `stp priority ${node.stp.priority}` : "",
+    node.stp.root ? `stp root ${node.stp.root}` : ""
+  ].filter(Boolean);
+}
+
 function buildStructuredConfig(node) {
+  const natGroups = natAddressGroupConfig(node);
   const lines = [
     "#",
     `sysname ${node.name}`,
     "#",
-    ...node.interfaces.flatMap((p) => [
-      `interface ${p.name}`,
-      p.desc ? ` description ${p.desc}` : "",
-      p.ip ? ` ip address ${p.ip} ${p.mask || "24"}` : "",
-      p.vlan ? ` port default vlan ${p.vlan}` : "",
-      p.linkType ? ` port link-type ${p.linkType}` : "",
-      p.trunkAllow?.length ? ` port trunk allow-pass vlan ${p.trunkAllow.map((vlan) => vlan === "*" ? "all" : vlan).join(" ")}` : "",
-      p.dot1q ? ` dot1q termination vid ${p.dot1q}` : "",
-      p.arpBroadcast ? " arp broadcast enable" : "",
-      p.ospf ? ` ospf enable ${p.ospf.process} area ${p.ospf.area}` : "",
-      p.dhcpSelect ? ` dhcp select ${p.dhcpSelect}` : "",
-      p.trafficFilters?.inbound ? ` traffic-filter inbound acl ${p.trafficFilters.inbound}` : "",
-      p.trafficFilters?.outbound ? ` traffic-filter outbound acl ${p.trafficFilters.outbound}` : "",
-      p.stpEdged ? " stp edged-port enable" : "",
-      p.vrrp ? ` vrrp vrid ${p.vrrp.vrid}${p.vrrp.virtualIp ? ` virtual-ip ${p.vrrp.virtualIp}` : ""}${p.vrrp.priority ? ` priority ${p.vrrp.priority}` : ""}` : "",
-      p.ethTrunk ? ` eth-trunk ${p.ethTrunk}` : "",
-      p.linkProtocol ? ` link-protocol ${p.linkProtocol}` : "",
-      p.ppp?.length ? p.ppp.map((line) => ` ${line}`).join("\n") : "",
-      p.portSecurity ? ` ${p.portSecurity}` : "",
-      p.status === "down" ? " shutdown" : " undo shutdown",
-      "#"
-    ].filter(Boolean)),
-    ...node.vlans.map((vlan) => `vlan ${vlan}\n#`),
+    ...(natGroups.length ? [...natGroups, "#"] : []),
+    ...node.interfaces.flatMap((p) => [...interfaceConfigLines(p), "#"]),
+    ...vlanConfig(node),
     ...ospfConfig(node.ospf),
+    ...ripConfig(ensureRipStore(node)),
     ...aclConfig(node),
-    node.stp.enabled ? "stp enable" : "",
-    node.stp.mode ? `stp mode ${node.stp.mode}` : "",
-    node.stp.priority ? `stp priority ${node.stp.priority}` : "",
-    node.stp.root ? `stp root ${node.stp.root}` : "",
+    ...stpConfigLines(node),
     node.modeCommand || "",
     ...(node.trunkPorts || []).map((item) => `trunkport ${item}`),
     node.dhcpEnabled ? "dhcp enable" : "",
-    ...node.dhcpPools.map((pool) => `ip pool ${pool.name}\n${pool.network ? ` network ${pool.network} mask ${pool.mask}` : ""}\n${pool.gateway ? ` gateway-list ${pool.gateway}` : ""}\n${pool.dns ? ` dns-list ${pool.dns}` : ""}\n#`),
+    ...node.dhcpPools.map((pool) => [
+      `ip pool ${pool.name}`,
+      pool.network ? ` network ${pool.network} mask ${pool.mask}` : "",
+      pool.gateway ? ` gateway-list ${pool.gateway}` : "",
+      pool.dns ? ` dns-list ${pool.dns}` : "",
+      "#"
+    ].filter(Boolean).join("\n")),
     node.aaaEnabled ? "aaa" : "",
     ...node.users.flatMap((user) => [
       ` local-user ${user.name}${user.password ? ` password ${user.passwordType || "cipher"} ${user.password}` : ""}`,
       user.serviceType ? ` local-user ${user.name} service-type ${user.serviceType}` : "",
       user.privilege ? ` local-user ${user.name} privilege level ${user.privilege}` : ""
     ].filter(Boolean)),
-    ...node.userInterfaces.map((ui) => `user-interface ${ui.name}\n${ui.authenticationMode ? ` authentication-mode ${ui.authenticationMode}` : ""}\n#`),
+    ...node.userInterfaces.map((ui) => [
+      `user-interface ${ui.name}`,
+      ui.authenticationMode ? ` authentication-mode ${ui.authenticationMode}` : "",
+      "#"
+    ].filter(Boolean).join("\n")),
     node.bpduEnabled ? "bpdu enable" : "",
     node.bpduEnabled ? "#" : "",
     ...serverServiceConfig(node),
     ...Object.entries(node.protocols).filter(([, enabled]) => enabled).flatMap(([p]) => protocolConfig(p, node)),
-    ...node.routes.map((r) => `ip route-static ${r.dest} ${r.mask} ${r.nextHop}`),
+    ...node.routes.filter(routeDisplayable).map(staticRouteConfigLine),
     "#",
     "return"
   ];
-  return lines.join("\n");
+  return lines.filter(Boolean).join("\n");
 }
 
 function ospfConfig(ospf) {
@@ -3586,6 +4640,30 @@ function ospfConfig(ospf) {
     }
   }
   return [...lines, "#"];
+}
+
+function vlanConfig(node) {
+  const macBindings = ensureMacVlans(node);
+  const ids = [...new Set([...(node.vlans || []).map(String), ...macBindings.map((item) => String(item.vlan))])];
+  return ids.flatMap((vlan) => {
+    const lines = [`vlan ${vlan}`];
+    macBindings.filter((item) => String(item.vlan) === vlan).forEach((item) => {
+      lines.push(` mac-vlan mac-address ${item.mac}${item.priority ? ` priority ${item.priority}` : ""}`);
+    });
+    lines.push("#");
+    return lines;
+  });
+}
+
+function ripConfig(rip) {
+  if (!rip.process && !rip.version && !rip.undoSummary && !rip.networks.length && !rip.silentInterfaces.length) return [];
+  const lines = [`rip ${rip.process || "1"}`];
+  if (rip.version) lines.push(` version ${rip.version}`);
+  if (rip.undoSummary) lines.push(" undo summary");
+  rip.networks.forEach((net) => lines.push(` network ${net}`));
+  rip.silentInterfaces.forEach((iface) => lines.push(` silent-interface ${iface}`));
+  lines.push("#");
+  return lines;
 }
 
 function aclConfig(node) {
@@ -3618,10 +4696,7 @@ function buildTopologyConfig() {
 function protocolConfig(protocol, node) {
   const p = protocol.toUpperCase();
   // 进程、区域、网段和 VLAN 已由真实配置生成，协议开关不能追加示例值。
-  if (p === "OSPF" || p === "VLAN") return [];
-  if (p === "RIP") return ["rip 1", " version 2", " network 10.0.0.0", "#"];
-  if (p === "STP" || p === "MSTP") return ["stp enable", "#"];
-  if (p === "NAT") return ["nat address-group 1 202.100.1.10 202.100.1.20", "#"];
+  if (["OSPF", "VLAN", "RIP", "NAT", "STP", "MSTP"].includes(p)) return [];
   if (p === "WLAN") return [`wlan`, ` ssid-profile name ${node.name}_ssid`, "  ssid ENSP-Web", "#"];
   return [`# ${protocol} enabled`, "#"];
 }
@@ -3641,18 +4716,29 @@ function applyConfig() {
 function parseConfig(node, text) {
   let current = null;
   let currentAcl = null;
+  let currentUi = null;
+  let currentVlan = "";
   let ospfMode = false;
   let ospfArea = "";
+  let ripMode = false;
   let poolMode = false;
   let poolName = "";
   node.routes = [];
   node.acls = {};
   delete node.aclRules;
   node.vlans = [];
+  node.macVlans = [];
   node.ospf = { process: "", routerId: "", areas: [], networks: [] };
+  node.natAddressGroups = [];
+  node.rip = defaultRipState();
   node.dhcpPools = [];
   node.dhcpEnabled = false;
+  delete node.dhcpLease;
   node.aaaEnabled = false;
+  node.users = [];
+  node.userInterfaces = [];
+  node.trunkPorts = [];
+  node.modeCommand = "";
   node.bpduEnabled = false;
   node.stp = { enabled: false, mode: "", priority: "", root: "" };
   ["OSPF", "RIP", "ISIS", "BGP", "VLAN", "STP", "NAT", "WLAN", "ACL", "Static"].forEach((p) => { node.protocols[p] = false; });
@@ -3660,10 +4746,17 @@ function parseConfig(node, text) {
     p.ip = "";
     p.mask = "";
     p.vlan = "";
+    p.pvid = "";
     p.linkType = "access";
     p.trunkAllow = [];
+    delete p.trunkAllowEmpty;
+    p.hybridUntagged = [];
+    p.hybridTagged = [];
+    p.macVlanEnabled = false;
     p.dot1q = "";
     p.ospf = null;
+    delete p.ospfCost;
+    p.natOutbound = [];
     p.dhcpSelect = "";
     p.arpBroadcast = false;
     p.desc = "";
@@ -3678,53 +4771,98 @@ function parseConfig(node, text) {
   });
   text.split(/\r?\n/).map(normalizeConfigLine).forEach((line) => {
     if (!line) return;
-    if (line === "#" || /^quit$/i.test(line) || /^return$/i.test(line)) {
+    // 仅匹配关键字时折叠大小写；名称、描述、密码及未识别行仍使用原文。
+    const lower = line.toLowerCase().replace(/\s+/g, " ");
+    if (line.startsWith("#") || lower === "quit" || lower === "return") {
       current = null;
       currentAcl = null;
+      currentUi = null;
+      currentVlan = "";
       ospfMode = false;
+      ripMode = false;
       poolMode = false;
       return;
     }
-    if (applyUndoConfigCommand(node, { mode: current ? "interface" : (ospfMode ? "ospf" : (poolMode ? "ip-pool" : "")), iface: current?.name || "" }, line, line.toLowerCase())) return;
-    if (line.startsWith("sysname ")) node.name = line.slice(8).trim();
-    if (line.startsWith("interface ")) {
+    if (/^(?:undo )?nat address-group\b/.test(lower)) {
+      current = null;
+      currentAcl = null;
+      currentUi = null;
+      currentVlan = "";
+      ospfMode = false;
+      ripMode = false;
+      poolMode = false;
+    }
+    const view = {
+      mode: current ? "interface" : (currentVlan ? "vlan" : (ripMode ? "rip" : (ospfMode ? "ospf" : (poolMode ? "ip-pool" : "system")))),
+      iface: current?.name || "",
+      vlan: currentVlan,
+      rip: node.rip.process,
+      importing: true
+    };
+    if (applyNatCliCommand(node, view, line, lower).handled) return;
+    if (applyStaticRouteCliCommand(node, view, line, lower).handled) return;
+    const vlanResult = applySwitchVlanCliCommand(node, view, line, lower);
+    if (vlanResult.handled) {
+      if (/^vlan\s+/.test(lower)) {
+        current = null;
+        currentAcl = null;
+        ospfMode = false;
+        ripMode = false;
+        poolMode = false;
+        currentVlan = vlanResult.error || /^vlan\s+batch\b/.test(lower) ? "" : view.vlan;
+      } else if (currentVlan && view.mode !== "vlan") currentVlan = "";
+      return;
+    }
+    if (applyRipCliCommand(node, view, line, lower).handled) {
+      if (view.mode === "rip") {
+        current = null;
+        currentAcl = null;
+        currentVlan = "";
+        ospfMode = false;
+        poolMode = false;
+        ripMode = true;
+      } else if (/^undo\s+rip\b/i.test(lower)) {
+        ripMode = false;
+      }
+      return;
+    }
+    if (applyUndoConfigCommand(node, { mode: current ? "interface" : (ospfMode ? "ospf" : (poolMode ? "ip-pool" : "")), iface: current?.name || "" }, line, lower)) return;
+    if (applyTutorialCommand(node, view, line, lower)) return;
+    if (lower.startsWith("sysname ")) node.name = line.slice(8).trim();
+    if (lower.startsWith("interface ")) {
       current = findInterfaceByName(node, line.slice(10).trim());
       currentAcl = null;
+      currentVlan = "";
       ospfMode = false;
+      ripMode = false;
       poolMode = false;
     }
     if (/^acl(\s+number)?\s+/i.test(line)) {
       const aclId = parseAclNumber(line);
       currentAcl = aclId ? getAcl(node, aclId) : null;
       current = null;
+      currentVlan = "";
       ospfMode = false;
+      ripMode = false;
       poolMode = false;
     }
-    if (line.startsWith("user-interface ")) getUserInterface(node, line.slice(15).trim());
-    if (current && line.startsWith("description ")) current.desc = line.slice(12).trim();
-    if (current && line.startsWith("ip address ")) {
-      const [, , ip, mask] = line.split(/\s+/);
-      current.ip = ip || "";
-      current.mask = mask || "";
+    if (lower.startsWith("user-interface ")) currentUi = getUserInterface(node, line.slice(15).trim());
+    if (current && lower.startsWith("ip address ")) {
+      const [, , ip, mask, extra] = line.split(/\s+/);
+      if (!extra && validInterfaceAddress(ip, mask)) Object.assign(current, { ip, mask: mask || "" });
     }
-    if (current && line.startsWith("port default vlan ")) current.vlan = line.split(/\s+/).pop();
-    if (current && line.startsWith("port link-type ")) {
-      current.linkType = line.split(/\s+/).pop();
-      if (current.linkType === "trunk" && (!current.trunkAllow || !current.trunkAllow.length)) current.trunkAllow = ["1"];
-    }
-    if (current && line.startsWith("port trunk allow-pass vlan ")) current.trunkAllow = parseVlanList(line.replace(/^port\s+trunk\s+allow-pass\s+vlan\s+/i, ""));
-    if (current && line.startsWith("dot1q termination vid ")) current.dot1q = line.split(/\s+/).pop();
-    if (current && line === "arp broadcast enable") current.arpBroadcast = true;
-    if (current && line.startsWith("ospf enable ")) {
+    if (current && lower === "arp broadcast enable") current.arpBroadcast = true;
+    if (current && /^ospf cost \d+$/.test(lower)) setOspfCost(current, lower);
+    if (current && lower.startsWith("ospf enable ")) {
       const parts = line.split(/\s+/);
       current.ospf = { process: parts[2] || "1", area: parts[4] || "0" };
       node.protocols.OSPF = true;
     }
-    if (current && line === "dhcp select global") {
+    if (current && lower === "dhcp select global") {
       current.dhcpSelect = "global";
       node.dhcpEnabled = true;
     }
-    if (current && line.startsWith("traffic-filter ")) {
+    if (current && lower.startsWith("traffic-filter ")) {
       const match = line.match(/^traffic-filter\s+(inbound|outbound)\s+acl\s+([A-Za-z0-9_-]+)/i);
       if (match) {
         current.trafficFilters = current.trafficFilters || {};
@@ -3732,7 +4870,7 @@ function parseConfig(node, text) {
         getAcl(node, match[2]);
       }
     }
-    if (currentAcl && line.startsWith("rule ")) {
+    if (currentAcl && lower.startsWith("rule ")) {
       const rule = parseAclRule(line, (currentAcl.rules.at(-1)?.seq || 0) + 5);
       if (rule) {
         currentAcl.rules = currentAcl.rules.filter((item) => item.seq !== rule.seq);
@@ -3741,13 +4879,15 @@ function parseConfig(node, text) {
         node.protocols.ACL = true;
       }
     }
-    if (current && line === "shutdown") current.status = "down";
-    if (current && line === "undo shutdown") current.status = "up";
+    if (current && lower === "shutdown") current.status = "down";
+    if (current && lower === "undo shutdown") current.status = "up";
     // 只匹配全局视图的 "ospf [进程号] [router-id x]"，不要误吞接口下的 "ospf enable/cost ..."
     if (!current && /^ospf(\s+\d+)?(\s+router-id\s+\S+)?$/i.test(line)) {
       node.protocols.OSPF = true;
       ospfArea = "";
       poolMode = false;
+      ripMode = false;
+      currentVlan = "";
       const parts = line.split(/\s+/);
       if (parts[1] && /^[0-9]+$/.test(parts[1])) node.ospf.process = parts[1];
       const routerIdIndex = parts.findIndex((p) => p.toLowerCase() === "router-id");
@@ -3756,60 +4896,50 @@ function parseConfig(node, text) {
       currentAcl = null;
       ospfMode = true;
     }
-    if (ospfMode && /^area\s+/.test(line)) {
-      ospfArea = line.split(/\s+/)[1] || "0";
-      if (!node.ospf.areas.includes(ospfArea)) node.ospf.areas.push(ospfArea);
-    }
-    if (ospfMode && /^network\s+/.test(line)) {
-      const [, network, wildcard] = line.split(/\s+/);
-      node.ospf.networks.push({ network, wildcard, area: ospfArea || "0" });
-    }
-    if (line.startsWith("rip")) node.protocols.RIP = true;
-    const vlanDeclaration = line.match(/^vlan\s+(?:batch\s+)?(\d.*)$/i);
-    if (vlanDeclaration) {
-      node.protocols.VLAN = true;
-      for (const vlan of parseVlanList(vlanDeclaration[1])) {
-        if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
+    if (ospfMode && lower.startsWith("area ")) {
+      const area = line.split(/\s+/)[1] || "0";
+      if (ospfAreaId(area) !== null) {
+        ospfArea = area;
+        if (!node.ospf.areas.includes(ospfArea)) node.ospf.areas.push(ospfArea);
       }
     }
-    if (line.startsWith("stp")) {
-      node.protocols.STP = true;
-      if (line === "stp enable") node.stp.enabled = true;
-      if (line.startsWith("stp mode ")) node.stp.mode = line.split(/\s+/).pop();
-      if (line.startsWith("stp priority ")) node.stp.priority = line.split(/\s+/).pop();
-      if (line.startsWith("stp root ")) node.stp.root = line.split(/\s+/).pop();
+    if (ospfMode && lower.startsWith("network ")) {
+      const parts = line.split(/\s+/);
+      const [, network, wildcard] = parts;
+      const area = ospfArea || "0";
+      if (parts.length === 3 && validIpv4(network) && (wildcard === "0" || validIpv4(wildcard)) &&
+          !node.ospf.networks.some((n) => n.area === area && n.network === network && n.wildcard === wildcard)) {
+        node.ospf.networks.push({ network, wildcard, area });
+      }
     }
-    if (line === "bpdu enable") {
+    if (lower === "bpdu enable") {
       node.bpduEnabled = true;
       node.protocols.STP = true;
     }
-    if (line.startsWith("nat")) node.protocols.NAT = true;
-    if (line.startsWith("wlan")) node.protocols.WLAN = true;
-    if (line === "dhcp enable") node.dhcpEnabled = true;
-    if (line.startsWith("ip pool ")) {
+    if (lower.startsWith("wlan")) node.protocols.WLAN = true;
+    if (lower === "dhcp enable") node.dhcpEnabled = true;
+    if (lower.startsWith("ip pool ")) {
       poolName = line.slice(8).trim();
       getDhcpPool(node, poolName);
       poolMode = true;
       current = null;
       currentAcl = null;
+      currentVlan = "";
       ospfMode = false;
+      ripMode = false;
     }
-    if (poolMode && line.startsWith("network ")) setPoolNetwork(getDhcpPool(node, poolName), line);
-    if (poolMode && line.startsWith("gateway-list ")) getDhcpPool(node, poolName).gateway = line.slice(13).trim();
-    if (poolMode && line.startsWith("dns-list ")) getDhcpPool(node, poolName).dns = line.slice(9).trim();
-    if (line.startsWith("local-user ")) {
+    if (poolMode && lower.startsWith("network ")) setPoolNetwork(getDhcpPool(node, poolName), line);
+    if (poolMode && lower.startsWith("gateway-list ")) getDhcpPool(node, poolName).gateway = line.slice(13).trim();
+    if (poolMode && lower.startsWith("dns-list ")) getDhcpPool(node, poolName).dns = line.slice(9).trim();
+    if (lower === "aaa") node.aaaEnabled = true;
+    if (lower.startsWith("local-user ")) {
       node.aaaEnabled = true;
       applyLocalUserCommand(node, line);
     }
     if (applyServerConfigLine(node, line)) return;
-    if (line.startsWith("authentication-mode ")) {
-      const ui = node.userInterfaces[node.userInterfaces.length - 1] || getUserInterface(node, "vty 0 4");
+    if (lower.startsWith("authentication-mode ")) {
+      const ui = currentUi || getUserInterface(node, "vty 0 4");
       ui.authenticationMode = line.split(/\s+/).pop();
-    }
-    if (line.startsWith("ip route-static ")) {
-      const [, , dest, mask, nextHop] = line.split(/\s+/);
-      node.routes.push({ dest, mask, nextHop });
-      node.protocols.Static = true;
     }
   });
 }
@@ -3916,6 +5046,9 @@ function expandCliCommand(cmd) {
   if (/^un sh$|^undo sh$|^undo shutdown$/.test(text.toLowerCase())) return "undo shutdown";
   if (/^sh$|^shutdown$/.test(text.toLowerCase())) return "shutdown";
   if (/^vlan b\s+/.test(text.toLowerCase())) text = text.replace(/^vlan b\s+/i, "vlan batch ");
+  if (/^ver\s+/.test(text.toLowerCase())) text = text.replace(/^ver\s+/i, "version ");
+  if (/^(?:un|undo)\s+sum(?:mary)?$/.test(text.toLowerCase())) return "undo summary";
+  if (/^traceroute\s+/.test(text.toLowerCase())) text = text.replace(/^traceroute\s+/i, "tracert ");
   if (/^ip route static\s+/.test(text.toLowerCase())) text = text.replace(/^ip route static\s+/i, "ip route-static ");
   if (/^ip route\s+/.test(text.toLowerCase())) text = text.replace(/^ip route\s+/i, "ip route-static ");
   if (/^undo ip route static\s+/.test(text.toLowerCase())) text = text.replace(/^undo ip route static\s+/i, "undo ip route-static ");
@@ -3951,7 +5084,8 @@ function runCommand(cmd) {
   cmd = expandCliCommand(cmd);
   const lower = cmd.toLowerCase();
   if (lower === "help" || lower === "?") {
-    addTerminal("display this | display acl [all|number] | display traffic-filter applied-record | reset acl counter [number] | display/dis current-configuration | display interface g0/0/0 | display topology | system-view/sys | interface/int g0/0/0 | acl 3000 | rule permit/deny ip source <ip> <wc> destination <ip> <wc> | traffic-filter inbound acl 3000 | ip route-static/ip route <dest> <mask> <next-hop> | undo ip route-static ... | undo ip address | ping <name|ip> | quit/q");
+    addTerminal(natCommandHelp());
+    addTerminal("display this | display vlan | display mac-vlan | display rip [route] | display ip routing-table | display acl [all|number] | display traffic-filter applied-record | reset acl counter [number] | display/dis current-configuration | display interface g0/0/0 | display topology | system-view/sys | interface/int g0/0/0 | port link-type access|trunk|hybrid | port hybrid pvid|untagged|tagged vlan ... | mac-vlan enable | vlan <id> / mac-vlan mac-address <mac> | rip [id] / version 1|2 / network <net> | ospf [id] | acl 3000 | ip route-static <dest> <mask> <next-hop> | ping <name|ip> | tracert <name|ip> | quit/q");
     return;
   }
   if (lower === "clear") {
@@ -3991,6 +5125,9 @@ function runCommand(cmd) {
     } else if (state.cliMode === "ospf") {
       state.cliMode = "system";
       state.cliOspf = null;
+    } else if (state.cliMode === "rip") {
+      state.cliMode = "system";
+      state.cliRip = null;
     } else if (state.cliMode === "acl") {
       state.cliMode = "system";
       state.cliAcl = null;
@@ -4006,6 +5143,7 @@ function runCommand(cmd) {
   }
   if (lower.startsWith("display")) return displayCommand(lower, node);
   if (lower.startsWith("ping ")) return pingCommand(cmd.slice(5).trim(), node);
+  if (lower.startsWith("tracert ")) return tracertCommand(cmd.slice(8).trim(), node);
   if (lower === "save") return saveProject();
   if (state.cliMode === "user") {
     addTerminal("Error: Please enter system-view first.", "bad");
@@ -4015,11 +5153,13 @@ function runCommand(cmd) {
 }
 
 function displayCommand(lower, node) {
+  if (/^display nat\b/.test(lower)) return addTerminal(displayNatText(node, lower));
+  const interfaces = displayInterfaceQuery(node, lower);
   if (lower === "display this") {
     addTerminal(displayThisText(node, { mode: state.cliMode, iface: state.cliInterface, vlan: state.cliVlan, acl: state.cliAcl,
-      pool: state.cliPool, area: state.cliArea, ospf: state.cliOspf, userInterface: state.cliUserInterface }));
-  } else if (lower.startsWith("display interface ") || lower.startsWith("display port ")) {
-    addTerminal(displayInterfaceText(node, lower.replace(/^display\s+(interface|port)\s+/, "")));
+      pool: state.cliPool, area: state.cliArea, ospf: state.cliOspf, rip: state.cliRip, userInterface: state.cliUserInterface }));
+  } else if (interfaces !== null) {
+    addTerminal(interfaces);
   } else if (lower === "display topology") {
     addTerminal(state.nodes.map((n) => `${n.name.padEnd(8)} ${n.model.padEnd(10)} ${n.running ? "Running" : "Stopped"}`).join("\n") || "Empty topology");
   } else if (lower === "display device") {
@@ -4034,24 +5174,24 @@ function displayCommand(lower, node) {
     addTerminal(displayAclText(node, lower.replace(/^display\s+acl\s+/, "").replace(/^number\s+/, "").trim()));
   } else if (lower.includes("traffic-filter")) {
     addTerminal(displayTrafficFilterText(node));
+  } else if (lower.startsWith("display mac-vlan")) {
+    addTerminal(displayMacVlanText(node));
+  } else if (lower === "display rip" || lower.startsWith("display rip ")) {
+    addTerminal(displayRipText(node, lower));
   } else if (lower === "display version") {
     addTerminal(`Huawei Versatile Routing Platform Software\n${node.model} Simulator, eNSP Web Lab Edition\nUptime: ${formatClock(state.seconds)}`);
-  } else if (lower.includes("ip interface brief") || lower.includes("interface brief")) {
-    addTerminal(node.interfaces.map((i) => `${i.name.padEnd(14)} ${String(i.ip || "unassigned").padEnd(16)} ${i.status}`).join("\n"));
   } else if (lower.includes("routing-table")) {
-    const routes = inferRoutes(node).concat(node.routes.map((r) => `${r.dest}/${r.mask} via ${r.nextHop} Static`));
-    addTerminal(routes.join("\n") || "Routing Tables: empty");
+    addTerminal(displayRoutingTableText(node));
   } else if (lower.includes("mac-address")) {
     addTerminal(macTable(node).join("\n") || "MAC address table is empty.");
   } else if (lower.includes("arp")) {
     addTerminal(arpTable(node).join("\n") || "ARP table is empty.");
   } else if (lower.includes("dhcp")) {
-    addTerminal(node.type === "server" ? "DHCP server: enabled pool ENSP_WEB_POOL 192.168.10.100-192.168.10.200" : "DHCP client: idle");
+    addTerminal(displayDhcpText(node));
   } else if (lower.includes("vlan")) {
-    addTerminal(node.interfaces.map((i) => `${i.name.padEnd(14)} VLAN ${i.vlan || "-"} ${i.linkType}`).join("\n"));
-  } else if (lower.includes("ospf peer")) {
-    const peers = neighborNodes(node.id).filter((n) => n.protocols.OSPF);
-    addTerminal(peers.length ? peers.map((p) => `${p.name} Full/DR`).join("\n") : "OSPF Process 1 with Router ID 0.0.0.0\nNo peer found.");
+    addTerminal(displayVlanText(node));
+  } else if (lower.startsWith("display ospf")) {
+    addTerminal(displayOspfText(node, lower));
   } else {
     addTerminal("Unrecognized display command.", "warn");
   }
@@ -4059,77 +5199,44 @@ function displayCommand(lower, node) {
 
 function configureCommand(cmd, lower, node) {
   const before = node.rawConfig && buildStructuredConfig(node);
-  const aclView = { mode: state.cliMode, iface: state.cliInterface, acl: state.cliAcl };
-  const aclResult = applyAclCliCommand(node, aclView, cmd, lower);
-  if (aclResult.handled) {
-    state.cliMode = aclView.mode;
-    state.cliInterface = aclView.iface || state.cliInterface;
-    state.cliAcl = aclView.acl || null;
-    if (aclResult.error) {
-      addTerminal(aclResult.error, "bad");
+  const cliView = { mode: state.cliMode, iface: state.cliInterface, vlan: state.cliVlan, acl: state.cliAcl, rip: state.cliRip, ospf: state.cliOspf, area: state.cliArea };
+  const sharedResult = applySharedCliCommand(node, cliView, cmd, lower);
+  if (sharedResult.handled) {
+    state.cliMode = cliView.mode;
+    state.cliInterface = cliView.iface || state.cliInterface;
+    state.cliVlan = cliView.vlan || null;
+    state.cliAcl = cliView.acl || null;
+    state.cliRip = cliView.rip || null;
+    state.cliOspf = cliView.ospf || null;
+    state.cliArea = cliView.area || null;
+    if (sharedResult.error) {
+      addTerminal(sharedResult.error, "bad");
       updatePrompt();
       return;
     }
-  } else if (applyUndoConfigCommand(node, { mode: state.cliMode, iface: state.cliInterface }, cmd, lower)) {
-    // undo command handled
+    if (sharedResult.warning) addTerminal(sharedResult.warning, "warn");
+  } else if (applyUndoConfigCommand(node, cliView, cmd, lower)) {
+    state.cliMode = cliView.mode;
+    state.cliVlan = cliView.vlan || null;
   } else if (lower.startsWith("sysname ")) {
     node.name = cmd.slice(8).trim() || node.name;
-  } else if (lower.startsWith("interface ")) {
-    const name = cmd.slice(10).trim();
-    const iface = findExistingInterface(node, name);
-    if (!iface) return addTerminal(`Error: interface ${name} not found.`, "bad");
-    state.cliMode = "interface";
-    state.cliInterface = iface.name;
-  } else if (state.cliMode === "interface" && lower.startsWith("ip address ")) {
-    const [, , ip, mask] = cmd.split(/\s+/);
-    const iface = node.interfaces.find((i) => i.name === state.cliInterface);
-    iface.ip = ip || "";
-    iface.mask = mask || "24";
   } else if (state.cliMode === "interface" && lower === "shutdown") {
-    node.interfaces.find((i) => i.name === state.cliInterface).status = "down";
+    const iface = findExistingInterface(node, state.cliInterface);
+    if (!iface) return addTerminal(`Error: interface ${state.cliInterface} not found.`, "bad");
+    iface.status = "down";
   } else if (state.cliMode === "interface" && lower === "undo shutdown") {
-    node.interfaces.find((i) => i.name === state.cliInterface).status = "up";
-  } else if (state.cliMode === "interface" && lower.startsWith("port default vlan ")) {
-    node.interfaces.find((i) => i.name === state.cliInterface).vlan = cmd.split(/\s+/).pop();
-    node.protocols.VLAN = true;
-  } else if (state.cliMode === "interface" && lower.startsWith("port link-type ")) {
-    const ltIface2 = node.interfaces.find((i) => i.name === state.cliInterface);
-    ltIface2.linkType = cmd.split(/\s+/).pop();
-    if (ltIface2.linkType === "trunk" && (!ltIface2.trunkAllow || !ltIface2.trunkAllow.length)) ltIface2.trunkAllow = ["1"];
-  } else if (state.cliMode === "interface" && lower.startsWith("port trunk allow-pass vlan ")) {
-    const iface = findInterfaceByName(node, state.cliInterface);
-    iface.linkType = "trunk";
-    iface.trunkAllow = parseVlanList(cmd.replace(/^port\s+trunk\s+allow-pass\s+vlan\s+/i, ""));
-    node.protocols.VLAN = true;
-  } else if (state.cliMode === "interface" && lower.startsWith("dot1q termination vid ")) {
-    const iface = findInterfaceByName(node, state.cliInterface);
-    iface.dot1q = cmd.split(/\s+/).pop();
+    const iface = findExistingInterface(node, state.cliInterface);
+    if (!iface) return addTerminal(`Error: interface ${state.cliInterface} not found.`, "bad");
+    iface.status = "up";
   } else if (state.cliMode === "interface" && lower === "arp broadcast enable") {
-    findInterfaceByName(node, state.cliInterface).arpBroadcast = true;
-  } else if (state.cliMode === "interface" && lower.startsWith("ospf enable ")) {
-    const parts = cmd.split(/\s+/);
-    findInterfaceByName(node, state.cliInterface).ospf = { process: parts[2] || "1", area: parts[4] || "0" };
-    node.protocols.OSPF = true;
+    const iface = findExistingInterface(node, state.cliInterface);
+    if (!iface) return addTerminal(`Error: interface ${state.cliInterface} not found.`, "bad");
+    iface.arpBroadcast = true;
   } else if (state.cliMode === "interface" && lower === "dhcp select global") {
-    findInterfaceByName(node, state.cliInterface).dhcpSelect = "global";
+    const iface = findExistingInterface(node, state.cliInterface);
+    if (!iface) return addTerminal(`Error: interface ${state.cliInterface} not found.`, "bad");
+    iface.dhcpSelect = "global";
     node.dhcpEnabled = true;
-  } else if (lower.startsWith("ospf")) {
-    node.protocols.OSPF = true;
-    const parts = cmd.split(/\s+/);
-    node.ospf.process = parts[1] || "1";
-    const routerIdIndex = parts.findIndex((p) => p.toLowerCase() === "router-id");
-    if (routerIdIndex >= 0) node.ospf.routerId = parts[routerIdIndex + 1] || "";
-    state.cliMode = "ospf";
-    state.cliOspf = node.ospf.process;
-  } else if (/^area\s+/.test(lower)) {
-    const area = cmd.split(/\s+/)[1] || "0";
-    if (!node.ospf.areas.includes(area)) node.ospf.areas.push(area);
-    state.cliMode = "ospf-area";
-    state.cliArea = area;
-  } else if (["ospf", "ospf-area"].includes(state.cliMode) && /^network\s+/.test(lower)) {
-    const [, network, wildcard] = cmd.split(/\s+/);
-    node.protocols.OSPF = true;
-    node.ospf.networks.push({ network, wildcard, area: state.cliArea || "0" });
   } else if (lower === "dhcp enable") {
     node.dhcpEnabled = true;
   } else if (lower.startsWith("ip pool ")) {
@@ -4153,34 +5260,11 @@ function configureCommand(cmd, lower, node) {
     state.cliMode = "user-interface";
   } else if (state.cliMode === "user-interface" && lower.startsWith("authentication-mode ")) {
     getUserInterface(node, state.cliUserInterface).authenticationMode = cmd.split(/\s+/).pop();
-  } else if (lower.startsWith("rip")) {
-    node.protocols.RIP = true;
-  } else if (/^vlan\s+batch\s+/.test(lower)) {
-    node.protocols.VLAN = true;
-    parseVlanList(cmd.replace(/^vlan\s+batch\s+/i, "")).forEach((vlan) => {
-      if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
-    });
-  } else if (/^vlan\s+\d+/.test(lower)) {
-    const [vlan] = parseVlanList(cmd.split(/\s+/)[1]);
-    if (!vlan) return addTerminal("Error: VLAN ID must be between 1 and 4094.", "bad");
-    node.protocols.VLAN = true;
-    if (!node.vlans.includes(vlan)) node.vlans.push(vlan);
-    state.cliMode = "vlan";
-    state.cliVlan = vlan;
-  } else if (lower.startsWith("vlan")) {
-    node.protocols.VLAN = true;
   } else if (lower === "bpdu enable") {
     node.bpduEnabled = true;
     node.protocols.STP = true;
-  } else if (lower.startsWith("stp")) {
-    node.protocols.STP = true;
-  } else if (lower.startsWith("nat")) {
-    node.protocols.NAT = true;
   } else if (lower.startsWith("wlan")) {
     node.protocols.WLAN = true;
-  } else if (lower.startsWith("ip route-static ")) {
-    const [, , dest, mask, nextHop] = cmd.split(/\s+/);
-    node.routes.push({ dest, mask, nextHop });
   } else if (applyTutorialCommand(node, { mode: state.cliMode, iface: state.cliInterface }, cmd, lower)) {
     // handled by shared tutorial command shim
   } else {
@@ -4205,10 +5289,213 @@ function pingCommand(target, source) {
   addTerminal(text, packet.result === "Success" ? "ok" : "bad");
 }
 
-function runPing(sourceId, destId, options = {}) {
+function tracertCommand(target, source) {
+  const targetInfo = findEndpointTargetInfo(target, source);
+  const dest = targetInfo?.node;
+  if (!dest) return addTerminal(`Error: ${target} not found.`, "bad");
+  const trace = runTracert(source.id, dest.id, { destIp: targetInfo.ip });
+  const text = isEndpointNode(source)
+    ? formatPcTracert(trace, dest, target)
+    : formatVrpTracert(trace, dest, target);
+  addTerminal(text, trace.result === "Success" ? "ok" : "bad");
+}
+
+function pathLatencyBetween(path, fromIndex, toIndex) {
+  let delay = 0;
+  for (let i = fromIndex; i < toIndex; i += 1) {
+    const link = linkBetween(path[i], path[i + 1]);
+    delay += Number(link?.latency) || 1;
+  }
+  return Math.max(1, delay);
+}
+
+function buildTracertProbes(pathPrefix, baseDelay, returnPath) {
+  return buildIcmpProbes(pathPrefix, returnPath, baseDelay, 3, 2);
+}
+
+function collectPartialTracertHops(source, dest, normalizedFlow) {
+  const hops = [];
+  const reachedPath = [source.id];
+  const segments = [];
+  const visitedL3 = new Set([source.id]);
+  let current = source;
+  let failReason = "";
+  const ripTables = computeRipRoutingTables();
+  for (let step = 0; step < 30; step += 1) {
+    const srcIface = current === source && !isRoutingNode(current)
+      ? current.interfaces.find((item) => item.ip === normalizedFlow.sourceIp)
+      : null;
+    const allowedLocal = srcIface ? [srcIface] : null;
+    const candidates = discoverL2Reachable(current, allowedLocal, (node) => node.id !== current.id && (node.id === dest.id || isRoutingNode(node)));
+    const chosen = candidates.find((cand) => {
+      const target = cand.targetNode;
+      if (visitedL3.has(target.id)) return false;
+      if (!isRoutingNode(current)) {
+        if (target.id === dest.id && sameSubnet(normalizedFlow.sourceIp, srcIface.mask, normalizedFlow.destIp)) {
+          return cand.rxIface.ip === normalizedFlow.destIp;
+        }
+        return isRoutingNode(target) && cand.rxIface.ip === current.gateway;
+      }
+      if (target.id === dest.id && cand.rxIface.ip === normalizedFlow.destIp) return true;
+      const best = bestRouteNextHops(current, normalizedFlow.destIp, ripTables);
+      if (best.size) return best.has(cand.rxIface.ip);
+      return isRoutingNode(target) && ["ISIS", "BGP"].some((proto) => current.protocols?.[proto] && target.protocols?.[proto]);
+    });
+    if (!chosen) {
+      failReason = !isRoutingNode(current)
+        ? `${current.name} 缺少可用默认网关`
+        : `${current.name} 缺少到 ${normalizedFlow.destIp} 的可用直连、动态或静态路由`;
+      break;
+    }
+    const segPath = chosen.pathFragment;
+    const candidatePath = reachedPath.concat(segPath.slice(1));
+    segments.push({ start: reachedPath.length - 1, end: candidatePath.length - 1, txIface: chosen.txIface, rxIface: chosen.rxIface });
+    const aclBlock = aclBlocksPath(source, chosen.targetNode, candidatePath, normalizedFlow, { count: false, segments });
+    if (aclBlock) {
+      failReason = formatAclBlockReason(aclBlock);
+      break;
+    }
+    // 中间三层跳点必须能把 ICMP 超时包回传给源设备，否则该跳表现为 * * *
+    if (chosen.targetNode.id !== dest.id) {
+      const hopReturnFlow = {
+        protocol: "icmp",
+        icmpType: "time-exceeded",
+        sourceIp: chosen.rxIface.ip,
+        destIp: normalizedFlow.sourceIp
+      };
+      const hopRetPath = findPath(chosen.targetNode.id, source.id, hopReturnFlow);
+      const hopRetAcl = hopRetPath.length ? aclBlocksPath(chosen.targetNode, source, hopRetPath, hopReturnFlow, { count: false }) : null;
+      if (!hopRetPath.length || hopRetAcl) {
+        const revReason = hopRetAcl
+          ? formatAclBlockReason(hopRetAcl)
+          : (routeFailureReason([...candidatePath].reverse(), hopReturnFlow) || "无可用返回路径");
+        failReason = `返回路径：${revReason}`;
+        break;
+      }
+    }
+    reachedPath.push(...segPath.slice(1));
+    visitedL3.add(chosen.targetNode.id);
+    const delay = pathLatencyBetween(reachedPath, 0, reachedPath.length - 1);
+    hops.push({
+      hop: hops.length + 1,
+      nodeId: chosen.targetNode.id,
+      name: chosen.targetNode.name,
+      ip: chosen.targetNode.id === dest.id ? normalizedFlow.destIp : chosen.rxIface.ip,
+      probes: buildTracertProbes(reachedPath, delay)
+    });
+    if (chosen.targetNode.id === dest.id) break;
+    current = chosen.targetNode;
+  }
+  return { hops, reachedPath, failReason };
+}
+
+function runTracert(sourceId, destId, options = {}) {
   const source = getNode(sourceId);
   const dest = getNode(destId);
   const flow = { protocol: "icmp", icmpType: "echo", ...options };
+  const normalizedFlow = normalizeFlowIps(source, dest, flow);
+  const status = endpointReachabilityStatus(sourceId, destId, { ...flow, countAcl: true });
+  const hops = [];
+  let path = status.path || [];
+  let reason = status.reason || "";
+
+  if (status.ok && path.length >= 2) {
+    const analyzed = analyzePathSegments(path, normalizedFlow);
+    analyzed.segments.forEach((seg) => {
+      const targetNode = getNode(path[seg.end]);
+      const prefixPath = path.slice(0, seg.end + 1);
+      const delay = pathLatencyBetween(path, 0, seg.end);
+      hops.push({
+        hop: hops.length + 1,
+        nodeId: targetNode.id,
+        name: targetNode.name,
+        ip: targetNode.id === destId ? normalizedFlow.destIp : seg.rxIface.ip,
+        probes: buildTracertProbes(prefixPath, delay, targetNode.id === destId ? status.returnPath : undefined)
+      });
+    });
+  } else if (state.running && source?.running && activeIpInterface(source.interfaces.find((i) => i.ip === normalizedFlow.sourceIp))) {
+    const partial = collectPartialTracertHops(source, dest, normalizedFlow);
+    hops.push(...partial.hops);
+    if (partial.reachedPath.length > 1) path = partial.reachedPath;
+    if (!reason) reason = partial.failReason || "目标不可达";
+    hops.push({ hop: hops.length + 1, timeout: true, reason });
+  } else {
+    if (!reason) reason = pingFailureReason(source, dest, path, false);
+    hops.push({ hop: 1, timeout: true, reason });
+  }
+
+  for (const hop of hops) {
+    if (!hop.probes?.some((probe) => probe.ok)) hop.timeout = true;
+  }
+  const lastHop = hops.at(-1);
+  const reached = status.ok && lastHop?.nodeId === destId && !lastHop.timeout;
+  if (status.ok && !reached) {
+    reason = totalLossReason(path, status.returnPath) || "目标未响应";
+    if (lastHop) lastHop.reason = reason;
+  }
+  const result = reached ? "Success" : "Failed";
+  const totalDelay = reached ? pathLatencyBetween(path, 0, path.length - 1) : 0;
+  const packet = {
+    id: state.counters.packet++,
+    time: new Date().toLocaleTimeString(),
+    source: source?.name || "?",
+    dest: dest?.name || "?",
+    sourceIp: normalizedFlow.sourceIp,
+    destIp: normalizedFlow.destIp,
+    protocol: "TRACERT",
+    path: path.map((id) => getNode(id)?.name).join(" -> "),
+    pathIds: [...path],
+    result,
+    reason,
+    delay: totalDelay,
+    hops
+  };
+  state.packets.unshift(packet);
+  state.packets = state.packets.slice(0, 240);
+  flashPath(path);
+  log(result === "Success" ? "ok" : "bad", "TRACERT", `${packet.source} -> ${packet.dest}: ${packet.result}${reason ? ` (${reason})` : ""}`);
+  renderAll();
+  return packet;
+}
+
+function formatVrpTracert(trace, dest, targetLabel = "") {
+  const destIp = trace.destIp || primaryIp(dest) || "0.0.0.0";
+  const lines = [
+    `traceroute to ${targetLabel || dest?.name || destIp}(${destIp}), max hops: 30, packet length: 40, press CTRL_C to break`
+  ];
+  (trace.hops || []).forEach((h) => {
+    if (h.timeout) {
+      lines.push(` ${String(h.hop).padStart(2)}  *  *  *${h.reason ? ` (${h.reason})` : ""}`);
+    } else {
+      const times = h.probes.map((p) => (p.ok ? `${p.time} ms` : "*")).join("  ");
+      lines.push(` ${String(h.hop).padStart(2)} ${h.ip} ${times}`);
+    }
+  });
+  return lines.join("\n");
+}
+
+function formatPcTracert(trace, dest, targetLabel = "") {
+  const destIp = trace.destIp || primaryIp(dest) || "0.0.0.0";
+  const header = targetLabel && targetLabel !== destIp
+    ? `Tracing route to ${targetLabel} [${destIp}] over a maximum of 30 hops:`
+    : `Tracing route to ${destIp} over a maximum of 30 hops:`;
+  const lines = [header, ""];
+  (trace.hops || []).forEach((h) => {
+    if (h.timeout) {
+      lines.push(` ${String(h.hop).padStart(2)}     *        *        *     Request timed out.${h.reason ? ` (${h.reason})` : ""}`);
+    } else {
+      const times = h.probes.map((p) => (p.ok ? `${String(p.time).padStart(4)} ms` : "      *")).join("  ");
+      lines.push(` ${String(h.hop).padStart(2)}  ${times}  ${h.ip}`);
+    }
+  });
+  lines.push("", trace.result === "Success" ? "Trace complete." : `Trace failed: ${trace.reason || "Destination unreachable"}`);
+  return lines.join("\n");
+}
+
+function runPing(sourceId, destId, options = {}) {
+  const source = getNode(sourceId);
+  const dest = getNode(destId);
+  const flow = normalizeFlowIps(source, dest, { protocol: "icmp", icmpType: "echo", ...options });
   const status = endpointReachabilityStatus(sourceId, destId, { ...flow, countAcl: true });
   const path = status.path || [];
   const up = status.ok;
@@ -4218,13 +5505,12 @@ function runPing(sourceId, destId, options = {}) {
     const link = linkBetween(nodeId, next, linkUsableForTraffic);
     return sum + (link?.latency || 1);
   }, 1) : 0;
-  const probes = up ? buildPingProbes(path, delay, 5) : [];
+  const probes = up ? buildPingProbes(path, delay, isEndpointNode(source) ? 4 : 5, status.returnPath) : [];
   const received = probes.filter((probe) => probe.ok).length;
   const lossPercent = up ? Math.round((1 - received / Math.max(1, probes.length)) * 100) : 100;
   const result = up && received > 0 ? "Success" : "Failed";
-  const reason = up
-    ? (lossPercent ? `部分丢包 ${lossPercent}%` : "")
-    : (status.reason || pingFailureReason(source, dest, path, false));
+  let reason = up ? "" : (status.reason || pingFailureReason(source, dest, path, false));
+  if (up && lossPercent) reason = received ? `部分丢包 ${lossPercent}%` : totalLossReason(path, status.returnPath) || "目标未响应";
   const packet = {
     id: state.counters.packet++,
     time: new Date().toLocaleTimeString(),
@@ -4237,7 +5523,7 @@ function runPing(sourceId, destId, options = {}) {
     pathIds: [...path],
     result,
     reason,
-    delay,
+    delay: received ? delay : 0,
     probes
   };
   state.packets.unshift(packet);
@@ -4248,15 +5534,25 @@ function runPing(sourceId, destId, options = {}) {
   return packet;
 }
 
-function buildPingProbes(path, baseDelay = 1, count = 5) {
-  const loss = pathLossPercent(path);
-  return Array.from({ length: count }, (_, index) => {
-    const ok = loss <= 0 ? true : (loss >= 100 ? false : Math.random() * 100 >= loss);
-    return {
-      ok,
-      time: Math.max(1, Math.round(baseDelay + index % 3 + Math.random() * 2))
-    };
-  });
+function buildPingProbes(path, baseDelay = 1, count = 5, returnPath) {
+  return buildIcmpProbes(path, returnPath, baseDelay, count, 3);
+}
+
+function buildIcmpProbes(path, returnPath, baseDelay, count, delayCycle) {
+  // 取往返较差一侧，避免对称路径重复折算。按比例均匀分配响应，非全丢至少保留一次响应。
+  const loss = Math.max(pathLossPercent(path), pathLossPercent(returnPath));
+  const replies = loss === 100 ? 0 : Math.max(1, Math.round(count * (100 - loss) / 100));
+  const repliesThrough = (n) => Math.round(n * replies / count);
+  return Array.from({ length: count }, (_, index) => ({
+    ok: repliesThrough(index + 1) > repliesThrough(index),
+    time: Math.max(1, Math.round(baseDelay + index % delayCycle))
+  }));
+}
+
+function totalLossReason(path, returnPath) {
+  if (pathLossPercent(path) === 100) return "链路丢包 100%";
+  if (pathLossPercent(returnPath) === 100) return "返回路径：链路丢包 100%";
+  return "";
 }
 
 function pathLossPercent(path = []) {
@@ -4268,7 +5564,8 @@ function pathLossPercent(path = []) {
     const loss = clamp(Number(link?.loss) || 0, 0, 100) / 100;
     passRate *= (1 - loss);
   });
-  return Math.round((1 - passRate) * 100);
+  // 多段部分丢包叠加后可能四舍五入为 100%，但这不代表链路完全不可用。
+  return passRate > 0 ? Math.min(99, Math.round((1 - passRate) * 100)) : 100;
 }
 
 function pingFailureReason(source, dest, path, returnRouteOk = true) {
@@ -4301,8 +5598,70 @@ function flashLinks(ids) {
   }, 1700);
 }
 
-function findPath(sourceId, destId, options = {}) {
-  return findPathByLinkPredicate(sourceId, destId, linkUsableForTraffic, (path) => !routeFailureReason(path, options));
+function findPath(sourceId, destId, options = {}, trace = null) {
+  if (!sourceId || !destId || sourceId === destId) return [];
+  const source = getNode(sourceId);
+  const dest = getNode(destId);
+  if (!source?.running || !dest?.running) return [];
+  const sourceIp = options.sourceIp || primaryIp(source);
+  const destIp = options.destIp || primaryIp(dest);
+  const src = source.interfaces.find((iface) => iface.ip === sourceIp);
+  const dst = dest.interfaces.find((iface) => iface.ip === destIp);
+  if (!activeIpInterface(src) || !activeIpInterface(dst) || sourceIp === destIp) return [];
+
+  const direct = sameSubnet(sourceIp, src.mask, destIp) && sameSubnet(destIp, dst.mask, sourceIp);
+  const ripTables = options.ripTables || computeRipRoutingTables();
+  // 外层按三层跳做 BFS，每跳内部由 discoverL2Reachable 做带 (nodeId, VLAN, tagged) 状态的二层 BFS。
+  const queue = [{ nodeId: sourceId, path: [sourceId], visitedL3: new Set([sourceId]) }];
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const current = queue[cursor];
+    const left = getNode(current.nodeId);
+    const allowedLocal = !isRoutingNode(left) ? [src] : null;
+    const reachable = discoverL2Reachable(
+      left,
+      allowedLocal,
+      (node) => node.id !== left.id && (node.id === destId || isRoutingNode(node))
+    );
+    for (const cand of reachable) {
+      const right = cand.targetNode;
+      if (current.visitedL3.has(right.id)) continue;
+      if (!isRoutingNode(left)) {
+        if (sameSubnet(sourceIp, src.mask, destIp)) {
+          if (right.id !== destId) continue;
+        } else {
+          if (!isRoutingNode(right) || cand.rxIface.ip !== left.gateway) continue;
+        }
+      }
+      if (right.id === destId) {
+        if (!isRoutingNode(right) && cand.rxIface !== dst) continue;
+        if (!isRoutingNode(right) && !sameSubnet(destIp, dst.mask, sourceIp)) {
+          if (!isRoutingNode(left) || cand.txIface.ip !== right.gateway) continue;
+        }
+        const fullPath = current.path.concat(cand.pathFragment.slice(1));
+        const analyzed = analyzePathSegments(fullPath, { ...options, ripTables });
+        if (!analyzed.reason) {
+          if (trace) Object.assign(trace, analyzed);
+          return fullPath;
+        }
+        continue;
+      }
+      if (direct) continue;
+      if (isRoutingNode(left)) {
+        const best = bestRouteNextHops(left, destIp, ripTables);
+        const hasExact = best.has(cand.rxIface.ip);
+        const hasDynamic = !best.size && ["ISIS", "BGP"].some((proto) => left.protocols?.[proto] && right.protocols?.[proto]);
+        if (!hasExact && !hasDynamic) continue;
+      }
+      const nextVisited = new Set(current.visitedL3);
+      nextVisited.add(right.id);
+      queue.push({
+        nodeId: right.id,
+        path: current.path.concat(cand.pathFragment.slice(1)),
+        visitedL3: nextVisited
+      });
+    }
+  }
+  return [];
 }
 
 function findTrafficPath(sourceId, destId) {
@@ -4379,38 +5738,158 @@ function linkDiagnostic(link) {
 
 function formatAllowedVlans(iface, node) {
   if (!iface) return "Auto";
+  const linkType = String(iface.linkType || "access").toLowerCase();
+  if (linkType === "hybrid") {
+    const u = iface.hybridUntagged?.length ? formatVlanList(iface.hybridUntagged) : "-";
+    const t = iface.hybridTagged?.length ? formatVlanList(iface.hybridTagged) : "-";
+    return `hybrid(pvid:${interfacePvid(iface)},U:${u},T:${t})`;
+  }
   const vlans = [...interfaceAllowedVlans(iface, node)];
   if (!vlans.length) return "无";
   if (vlans.includes("*")) return "all";
   return vlans.join(",");
 }
 
+function trunkAllowsVlan(iface, vlan) {
+  return listAllowsVlan(trunkVlanList(iface), vlan);
+}
+
+function hybridAllowsVlan(iface, vlan) {
+  return listAllowsVlan(iface?.hybridUntagged, vlan) || listAllowsVlan(iface?.hybridTagged, vlan);
+}
+
+function switchEgressFrame(iface, vlan) {
+  const v = parseVlanId(vlan || "1");
+  if (!v) return null;
+  const linkType = String(iface?.linkType || "access").toLowerCase();
+  if (linkType === "hybrid") {
+    if (listAllowsVlan(iface.hybridUntagged, v)) return { vlan: v, tagged: false };
+    if (listAllowsVlan(iface.hybridTagged, v)) return { vlan: v, tagged: true };
+    return null;
+  }
+  if (linkType === "trunk") {
+    if (!trunkAllowsVlan(iface, v)) return null;
+    return { vlan: v, tagged: v !== interfacePvid(iface) };
+  }
+  const pvid = String(iface?.vlan || "1");
+  return v === pvid ? { vlan: pvid, tagged: false } : null;
+}
+
+function switchIngressVlan(node, iface, frame, srcMac = "", peerNode = null, peerIface = null) {
+  const linkType = String(iface?.linkType || "access").toLowerCase();
+  if (frame.tagged) {
+    const v = String(frame.vlan || "");
+    if (!v) return null;
+    if (linkType === "hybrid") return hybridAllowsVlan(iface, v) ? v : null;
+    if (linkType === "trunk") return trunkAllowsVlan(iface, v) ? v : null;
+    return null;
+  }
+  if (peerNode && ["switch", "l3switch"].includes(peerNode.type)
+    && String(peerIface?.linkType || "access").toLowerCase() === "access" && linkType === "access") {
+    if (String(peerIface.vlan || "1") !== String(iface.vlan || "1")) return null;
+  }
+  if (peerNode && isEndpointNode(peerNode) && !peerIface?.dot1q
+    && String(peerIface?.vlan || "1") !== "1" && linkType === "access") {
+    if (String(peerIface.vlan) !== String(iface.vlan || "1")) return null;
+  }
+  if (linkType === "hybrid") {
+    if (iface.macVlanEnabled && srcMac) {
+      const hit = ensureMacVlans(node).find((item) => normalizeMac(item.mac) === srcMac);
+      if (hit) return hybridAllowsVlan(iface, hit.vlan) ? String(hit.vlan) : null;
+    }
+    const pvid = interfacePvid(iface);
+    return hybridAllowsVlan(iface, pvid) ? pvid : null;
+  }
+  if (linkType === "trunk") {
+    const pvid = interfacePvid(iface);
+    return trunkAllowsVlan(iface, pvid) ? pvid : null;
+  }
+  return parseVlanId(iface?.vlan || "1") || null;
+}
+
+// 教学模型：无线接入与 Cloud 仅透传原帧，不做隐含的 VLAN 改写或三层路由。
+function isFrameRelayNode(node) {
+  return ["hub", "ap", "ac", "cloud"].includes(node?.type);
+}
+
+function sampleFramesFromPort(node, iface) {
+  if (!node || !iface) return [];
+  if (isFrameRelayNode(node)) return [{ vlan: null, tagged: false }, { vlan: "*", tagged: true }];
+  if (["switch", "l3switch"].includes(node.type)) {
+    const linkType = String(iface.linkType || "access").toLowerCase();
+    if (linkType === "hybrid") {
+      const frames = [];
+      const u = iface.hybridUntagged || [];
+      const t = iface.hybridTagged || [];
+      if (u.length) frames.push({ vlan: null, tagged: false });
+      for (const v of t) frames.push({ vlan: String(v), tagged: true });
+      return frames;
+    }
+    if (linkType === "trunk") {
+      const pvid = interfacePvid(iface);
+      const allow = trunkVlanList(iface);
+      const frames = [];
+      const native = listAllowsVlan(allow, pvid);
+      if (native) frames.push({ vlan: pvid, tagged: false });
+      for (const v of native ? removeVlans(allow, [pvid]) : allow) frames.push({ vlan: String(v), tagged: true });
+      return frames;
+    }
+    return [{ vlan: String(iface.vlan || "1"), tagged: false }];
+  }
+  const parent = `${normalizeInterfaceName(iface.name)}.`;
+  const subs = (node.interfaces || []).filter((item) => item.dot1q && item.status !== "down" && normalizeInterfaceName(item.name).startsWith(parent));
+  if (subs.length) return subs.map((item) => ({ vlan: String(item.dot1q), tagged: true }));
+  if (iface.dot1q) return [{ vlan: String(iface.dot1q), tagged: true }];
+  return [{ vlan: null, tagged: false }];
+}
+
+function portAcceptsSampleFrame(node, iface, frame, peerNode, peerIface) {
+  if (!node || !iface) return false;
+  if (isFrameRelayNode(node)) return true;
+  if (["switch", "l3switch"].includes(node.type)) {
+    if (frame.tagged && (frame.vlan === "*" || String(frame.vlan).includes("-"))) {
+      // 仅链路诊断帧可以代表整个区间。与对端允许列表取交集，不把区间当作单个 VID 或通配符。
+      const sent = vlanBounds(frame.vlan);
+      const linkType = String(iface.linkType || "access").toLowerCase();
+      const allowed = linkType === "trunk" ? trunkVlanList(iface)
+        : linkType === "hybrid" ? [...(iface.hybridTagged || []), ...(iface.hybridUntagged || [])] : [];
+      return allowed.some((token) => {
+        const received = vlanBounds(token);
+        return sent && received && sent[0] <= received[1] && received[0] <= sent[1];
+      });
+    }
+    const mac = isEndpointNode(peerNode) || isRoutingNode(peerNode) ? nodeMac(peerNode) : "";
+    if (switchIngressVlan(node, iface, frame, mac, peerNode, peerIface) !== null) return true;
+    // 当 hybrid 开启了 mac-vlan 时，允许任意已绑定 MAC 的无标签帧通过链路诊断。
+    if (!frame.tagged && String(iface.linkType || "").toLowerCase() === "hybrid" && iface.macVlanEnabled) {
+      return ensureMacVlans(node).some((item) => hybridAllowsVlan(iface, item.vlan));
+    }
+    return false;
+  }
+  const parent = `${normalizeInterfaceName(iface.name)}.`;
+  const subs = (node.interfaces || []).filter((item) => item.dot1q && item.status !== "down" && normalizeInterfaceName(item.name).startsWith(parent));
+  if (subs.length) {
+    if (frame.tagged) return subs.some((item) => listAllowsVlan([frame.vlan], item.dot1q));
+    return activeIpInterface(iface);
+  }
+  if (iface.dot1q) return frame.tagged && listAllowsVlan([frame.vlan], iface.dot1q);
+  if (frame.tagged) return false;
+  if (isEndpointNode(node) && String(iface.vlan || "1") !== "1" && peerNode && ["switch", "l3switch"].includes(peerNode.type)
+    && String(peerIface?.linkType || "access").toLowerCase() === "access") {
+    return String(iface.vlan) === String(peerIface.vlan || "1");
+  }
+  return true;
+}
+
 function linkVlanCompatible(link) {
-  return linkVlans(link).size > 0;
-}
-
-function commonVlans(left, right) {
-  if (left.has("*")) return right;
-  if (right.has("*")) return left;
-  return new Set([...left].filter((vlan) => right.has(vlan)));
-}
-
-function linkVlans(link) {
   const a = getNode(link.a);
   const b = getNode(link.b);
   const aIface = a ? findExistingInterface(a, link.aPort) : null;
   const bIface = b ? findExistingInterface(b, link.bPort) : null;
-  if (!aIface || !bIface) return new Set();
-  const aVlans = interfaceAllowedVlans(aIface, a);
-  const bVlans = interfaceAllowedVlans(bIface, b);
-  // 普通终端发出无标签帧，由对侧 access 口分配 VLAN，不要求 PC 手工配置标签。
-  const untagged = (node, iface) => (isEndpointNode(node) || (isRoutingNode(node) && iface.ip))
-    && !iface.dot1q && iface.linkType !== "trunk" && String(iface.vlan || "1") === "1"
-    && !node.interfaces.some((p) => p.dot1q && normalizeInterfaceName(p.name).startsWith(`${normalizeInterfaceName(iface.name)}.`));
-  const access = (node, iface) => ["switch", "l3switch"].includes(node.type) && iface.linkType !== "trunk";
-  if (untagged(a, aIface) && access(b, bIface)) return bVlans;
-  if (untagged(b, bIface) && access(a, aIface)) return aVlans;
-  return commonVlans(aVlans, bVlans);
+  if (!aIface || !bIface) return false;
+  const ab = sampleFramesFromPort(a, aIface).some((f) => portAcceptsSampleFrame(b, bIface, f, a, aIface));
+  const ba = sampleFramesFromPort(b, bIface).some((f) => portAcceptsSampleFrame(a, aIface, f, b, bIface));
+  return ab && ba;
 }
 
 function interfaceAllowedVlans(iface, node = null) {
@@ -4419,45 +5898,234 @@ function interfaceAllowedVlans(iface, node = null) {
   const subInterfaces = node?.interfaces?.filter((item) => item.dot1q && normalizeInterfaceName(item.name).startsWith(parent)) || [];
   if (subInterfaces.length) return new Set(subInterfaces.filter((item) => item.status !== "down").map((item) => String(item.dot1q)));
   const linkType = String(iface.linkType || "access").toLowerCase();
+  if (linkType === "hybrid") {
+    return new Set([...(iface.hybridUntagged || []), ...(iface.hybridTagged || [])].map((item) => (String(item).toLowerCase() === "all" ? "*" : String(item))));
+  }
   if (linkType === "trunk") {
-    const allow = iface.trunkAllow || [];
-    return allow.length ? new Set(allow.map((item) => String(item).toLowerCase() === "all" ? "*" : String(item))) : new Set(["1"]);
+    return new Set(trunkVlanList(iface).map((item) => String(item).toLowerCase() === "all" ? "*" : String(item)));
   }
   return new Set([String(iface.vlan || "1")]);
 }
 
 function activeIpInterface(iface) {
-  if (!iface || iface.status === "down" || !validIpv4(iface.ip) || !validMask(iface.mask)) return false;
-  const ip = ipToNumber(iface.ip);
-  if (ip === 0 || ip === 0xffffffff) return false;
-  const prefix = maskToPrefix(iface.mask || "24");
+  return Boolean(iface && iface.status !== "down" && validInterfaceAddress(iface.ip, iface.mask));
+}
+
+function validUnicastIpv4(ip) {
+  if (!validIpv4(ip) || /(?:^|\.)0\d/.test(ip)) return false;
+  const first = ipToNumber(ip) >>> 24;
+  return first > 0 && first !== 127 && first < 224;
+}
+
+function validInterfaceAddress(address, mask) {
+  if (!validUnicastIpv4(address) || !validMask(mask)) return false;
+  const prefix = maskToPrefix(mask == null || mask === "" ? "24" : String(mask));
+  if (prefix === 0) return false;
   if (prefix >= 31) return true;
+  const ip = ipToNumber(address);
   const hostMask = 0xffffffff >>> prefix;
   const host = (ip & hostMask) >>> 0;
   return host !== 0 && host !== hostMask;
 }
 
-// 一个二层段两端只能使用实际连接的物理口、对应的 dot1q 子接口或该 VLAN 的三层接口。
-function segmentInterfaces(node, peer, vlans) {
-  const link = linkBetween(node.id, peer.id);
-  const port = normalizeInterfaceName(link.a === node.id ? link.aPort : link.bPort);
-  return node.interfaces.filter((iface) => {
-    if (!activeIpInterface(iface)) return false;
+function txCandidatesFromLink(node, link, allowedIfaces = null) {
+  const portName = link.a === node.id ? link.aPort : link.bPort;
+  const port = findExistingInterface(node, portName);
+  if (!port || port.status === "down") return [];
+  const portNorm = normalizeInterfaceName(port.name);
+  const pool = allowedIfaces || node.interfaces.filter(activeIpInterface);
+  const list = [];
+  pool.forEach((iface) => {
+    if (!activeIpInterface(iface)) return;
     const name = normalizeInterfaceName(iface.name);
-    const vlan = iface.dot1q || name.match(/^vlanif(\d+)$/)?.[1];
-    if (vlan && !vlans.has("*") && !vlans.has(String(vlan))) return false;
-    return name === port || (iface.dot1q && name.startsWith(`${port}.`)) || /^vlanif\d+$/.test(name);
+    if (name === portNorm) {
+      list.push({ txIface: iface, frame: iface.dot1q ? { vlan: String(iface.dot1q), tagged: true } : { vlan: null, tagged: false } });
+      return;
+    }
+    if (iface.dot1q && name.startsWith(`${portNorm}.`)) {
+      list.push({ txIface: iface, frame: { vlan: String(iface.dot1q), tagged: true } });
+      return;
+    }
+    if (node.type === "l3switch") {
+      const vlan = name.match(/^vlanif(\d+)$/)?.[1];
+      if (vlan) {
+        const frame = switchEgressFrame(port, vlan);
+        if (frame) list.push({ txIface: iface, frame });
+      }
+    }
   });
+  return list;
+}
+
+function rxCandidatesOnLink(node, link, frame, srcMac, prevNode, prevIface, allowedIfaces = null) {
+  const portName = link.a === node.id ? link.aPort : link.bPort;
+  const port = findExistingInterface(node, portName);
+  if (!port || port.status === "down") return [];
+  const portNorm = normalizeInterfaceName(port.name);
+  const pool = allowedIfaces || node.interfaces.filter(activeIpInterface);
+  const hits = [];
+  if (node.type === "l3switch") {
+    if (!frame.tagged) {
+      const phys = pool.find((iface) => activeIpInterface(iface) && normalizeInterfaceName(iface.name) === portNorm);
+      if (phys) hits.push(phys);
+    }
+    const inVlan = switchIngressVlan(node, port, frame, srcMac, prevNode, prevIface);
+    if (inVlan) {
+      pool.forEach((iface) => {
+        if (!activeIpInterface(iface)) return;
+        const match = normalizeInterfaceName(iface.name).match(/^vlanif(\d+)$/);
+        if (match && match[1] === inVlan) hits.push(iface);
+      });
+    }
+    return hits;
+  }
+  if (frame.tagged) {
+    pool.forEach((iface) => {
+      if (!activeIpInterface(iface) || String(iface.dot1q || "") !== String(frame.vlan)) return;
+      const name = normalizeInterfaceName(iface.name);
+      if (name === portNorm || name.startsWith(`${portNorm}.`)) hits.push(iface);
+    });
+    return hits;
+  }
+  if (isEndpointNode(node) && String(port.vlan || "1") !== "1" && prevNode && ["switch", "l3switch"].includes(prevNode.type)
+    && String(prevIface?.linkType || "access").toLowerCase() === "access" && String(port.vlan) !== String(prevIface.vlan || "1")) {
+    return [];
+  }
+  const phys = pool.find((iface) => activeIpInterface(iface) && normalizeInterfaceName(iface.name) === portNorm && !iface.dot1q);
+  if (phys) hits.push(phys);
+  return hits;
+}
+
+// 带 (nodeId, VLAN, tagged) 状态的纯二层 BFS：从 startNode 出发，发现所有经直连或交换机/Hub 可达的候选目标节点与接口对。
+function discoverL2Reachable(startNode, allowedLocal, targetPredicate) {
+  const results = [];
+  const seenTargets = new Set();
+  const srcMac = nodeMac(startNode);
+  const queue = [];
+  const visitedL2 = new Set();
+
+  linksOf(startNode.id, linkUsableForTraffic).forEach((link) => {
+    const nextId = link.a === startNode.id ? link.b : link.a;
+    const nextNode = getNode(nextId);
+    if (!nextNode?.running) return;
+    const prevIface = findExistingInterface(startNode, link.a === startNode.id ? link.aPort : link.bPort);
+    txCandidatesFromLink(startNode, link, allowedLocal).forEach(({ txIface, frame }) => {
+      queue.push({
+        txIface,
+        frame,
+        prevNode: startNode,
+        prevIface,
+        link,
+        node: nextNode,
+        path: [startNode.id, nextId]
+      });
+    });
+  });
+
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    const item = queue[cursor];
+    const { txIface, frame, prevNode, prevIface, link, node, path } = item;
+    if (targetPredicate(node)) {
+      rxCandidatesOnLink(node, link, frame, srcMac, prevNode, prevIface).forEach((rxIface) => {
+        if (!adjacentInterfaces(txIface, rxIface)) return;
+        const key = `${node.id}|${txIface.name}|${rxIface.name}`;
+        if (seenTargets.has(key)) return;
+        seenTargets.add(key);
+        results.push({ targetNode: node, txIface, rxIface, pathFragment: path });
+      });
+    }
+    if (isFrameRelayNode(node)) {
+      const stateKey = `${txIface.name}|${node.id}|${frame.vlan ?? ""}|${frame.tagged ? 1 : 0}`;
+      if (visitedL2.has(stateKey)) continue;
+      visitedL2.add(stateKey);
+      linksOf(node.id, linkUsableForTraffic).forEach((outLink) => {
+        if (outLink.id === link.id) return;
+        const nextId = outLink.a === node.id ? outLink.b : outLink.a;
+        const nextNode = getNode(nextId);
+        if (!nextNode?.running || path.includes(nextId)) return;
+        const outPort = findExistingInterface(node, outLink.a === node.id ? outLink.aPort : outLink.bPort);
+        queue.push({ txIface, frame, prevNode: node, prevIface: outPort, link: outLink, node: nextNode, path: path.concat(nextId) });
+      });
+      continue;
+    }
+    if (["switch", "l3switch"].includes(node.type)) {
+      const inPort = findExistingInterface(node, link.a === node.id ? link.aPort : link.bPort);
+      const inVlan = switchIngressVlan(node, inPort, frame, srcMac, prevNode, prevIface);
+      if (!inVlan) continue;
+      const stateKey = `${txIface.name}|${node.id}|${inVlan}`;
+      if (visitedL2.has(stateKey)) continue;
+      visitedL2.add(stateKey);
+      linksOf(node.id, linkUsableForTraffic).forEach((outLink) => {
+        if (outLink.id === link.id) return;
+        const nextId = outLink.a === node.id ? outLink.b : outLink.a;
+        const nextNode = getNode(nextId);
+        if (!nextNode?.running || path.includes(nextId)) return;
+        const outPort = findExistingInterface(node, outLink.a === node.id ? outLink.aPort : outLink.bPort);
+        const outFrame = switchEgressFrame(outPort, inVlan);
+        if (!outFrame) return;
+        queue.push({ txIface, frame: outFrame, prevNode: node, prevIface: outPort, link: outLink, node: nextNode, path: path.concat(nextId) });
+      });
+    }
+  }
+  return results;
 }
 
 function adjacentInterfaces(left, right) {
-  const tag = (iface) => String(iface.dot1q || normalizeInterfaceName(iface.name).match(/^vlanif(\d+)$/)?.[1] || "");
-  return left.ip !== right.ip && (!tag(left) || !tag(right) || tag(left) === tag(right))
-    && sameSubnet(left.ip, left.mask, right.ip) && sameSubnet(right.ip, right.mask, left.ip);
+  return left.ip !== right.ip && sameSubnet(left.ip, left.mask, right.ip) && sameSubnet(right.ip, right.mask, left.ip);
 }
 
-function routeFailureReason(path, options = {}) {
-  if (path.length < 2) return "没有可达链路路径";
+function evaluateL2Segment(nodes, start, end, allowedLocal = null, allowedRemote = null) {
+  const left = nodes[start];
+  const right = nodes[end];
+  const firstLink = linkBetween(left.id, nodes[start + 1].id);
+  if (!firstLink) return { pairs: [], l2Delivered: false };
+  const srcMac = nodeMac(left);
+  const pairs = [];
+  let l2Delivered = false;
+  for (const { txIface, frame: initFrame } of txCandidatesFromLink(left, firstLink, allowedLocal)) {
+    let frame = initFrame;
+    const ingress = [];
+    let prevNode = left;
+    let prevIface = findExistingInterface(left, firstLink.a === left.id ? firstLink.aPort : firstLink.bPort);
+    let ok = true;
+    for (let k = start + 1; k < end; k += 1) {
+      const mid = nodes[k];
+      const inLink = linkBetween(nodes[k - 1].id, mid.id);
+      const outLink = linkBetween(mid.id, nodes[k + 1].id);
+      if (!inLink || !outLink) { ok = false; break; }
+      const inPort = findExistingInterface(mid, inLink.a === mid.id ? inLink.aPort : inLink.bPort);
+      const outPort = findExistingInterface(mid, outLink.a === mid.id ? outLink.aPort : outLink.bPort);
+      if (isFrameRelayNode(mid)) {
+        prevNode = mid;
+        prevIface = outPort;
+        continue;
+      }
+      if (!["switch", "l3switch"].includes(mid.type)) { ok = false; break; }
+      const inVlan = switchIngressVlan(mid, inPort, frame, srcMac, prevNode, prevIface);
+      if (!inVlan) { ok = false; break; }
+      ingress.push({ node: mid, port: inPort, vlan: inVlan });
+      frame = switchEgressFrame(outPort, inVlan);
+      if (!frame) { ok = false; break; }
+      prevNode = mid;
+      prevIface = outPort;
+    }
+    if (!ok) continue;
+    const lastLink = linkBetween(nodes[end - 1].id, right.id);
+    if (!lastLink) continue;
+    const hits = rxCandidatesOnLink(right, lastLink, frame, srcMac, prevNode, prevIface, allowedRemote);
+    if (hits.length) l2Delivered = true;
+    hits.forEach((rxIface) => {
+      if (!adjacentInterfaces(txIface, rxIface)) return;
+      const vlan = normalizeInterfaceName(rxIface.name).match(/^vlanif(\d+)$/)?.[1];
+      const port = vlan && interfaceToward(right, nodes[end - 1].id);
+      pairs.push({ local: txIface, remote: rxIface, ingress: port ? [...ingress, { node: right, port, vlan }] : ingress });
+    });
+  }
+  return { pairs, l2Delivered };
+}
+
+function analyzePathSegments(path, options = {}) {
+  if (path.length < 2) return { reason: "没有可达链路路径", segments: [] };
   const nodes = path.map(getNode);
   const source = nodes[0];
   const dest = nodes[nodes.length - 1];
@@ -4465,56 +6133,82 @@ function routeFailureReason(path, options = {}) {
   const destIp = options.destIp || primaryIp(dest);
   const src = source.interfaces.find((iface) => iface.ip === sourceIp);
   const dst = dest.interfaces.find((iface) => iface.ip === destIp);
-  if (!activeIpInterface(src)) return `${source.name} 没有可用的源 IP 地址`;
-  if (!activeIpInterface(dst)) return `${dest.name} 没有可用的目的 IP 地址`;
-  if (sourceIp === destIp) return "源和目的 IP 地址重复";
+  if (!activeIpInterface(src)) return { reason: `${source.name} 没有可用的源 IP 地址`, segments: [] };
+  if (!activeIpInterface(dst)) return { reason: `${dest.name} 没有可用的目的 IP 地址`, segments: [] };
+  if (sourceIp === destIp) return { reason: "源和目的 IP 地址重复", segments: [] };
 
+  const ripTables = options.ripTables || computeRipRoutingTables();
   const direct = sameSubnet(sourceIp, src.mask, destIp) && sameSubnet(destIp, dst.mask, sourceIp);
+  const segments = [];
   let start = 0;
-  let vlans = new Set(["*"]);
-  for (let i = 1; i < nodes.length; i++) {
+  let skippedL3Reason = "";
+  for (let i = 1; i < nodes.length; i += 1) {
     const link = linkBetween(path[i - 1], path[i]);
-    if (!link) return "链路不存在";
-    vlans = commonVlans(vlans, linkVlans(link));
-    if (!vlans.size) return "二层路径没有共同放行的 VLAN";
+    if (!link) return { reason: "链路不存在", segments };
     const left = nodes[start];
     const right = nodes[i];
     if (i < nodes.length - 1) {
       if (!isRoutingNode(right)) continue;
       if (right.type === "l3switch" && (direct || !right.interfaces.some(activeIpInterface))) continue;
-      if (direct) return "同网段终端不在同一二层网络";
+      if (direct) return { reason: "同网段终端不在同一二层网络", segments };
     }
 
-    let local = segmentInterfaces(left, nodes[start + 1], vlans);
-    let remote = segmentInterfaces(right, nodes[i - 1], vlans);
-    if (!isRoutingNode(left)) local = local.filter((iface) => iface === src);
-    if (!isRoutingNode(right)) remote = remote.filter((iface) => iface === dst);
+    const allowedLocal = !isRoutingNode(left) ? [src] : null;
+    const allowedRemote = !isRoutingNode(right) ? [dst] : null;
+    const { pairs, l2Delivered } = evaluateL2Segment(nodes, start, i, allowedLocal, allowedRemote);
+    // 中途的三层交换机只有在本报文明确选它作网关/下一跳时才终止二层段。
+    // 管理 Vlanif（即使和业务口同网段）不能劫持去往别处的流量。
+    if (right.type === "l3switch" && i < nodes.length - 1) {
+      const nextHops = isRoutingNode(left) ? bestRouteNextHops(left, destIp, ripTables) : new Set([left.gateway]);
+      if (!pairs.some(pair => nextHops.has(pair.remote.ip)) &&
+          !(isRoutingNode(left) && !nextHops.size && pairs.length && dynamicRouteAlongPath(left, destIp, nodes, start))) {
+        if (pairs.length && !skippedL3Reason) {
+          skippedL3Reason = isRoutingNode(left)
+            ? `${left.name} 缺少到 ${destIp} 的可用直连、动态或静态路由`
+            : `${left.name} 缺少可用默认网关`;
+        }
+        continue;
+      }
+    }
+    if (!l2Delivered) return { reason: skippedL3Reason || "二层路径没有共同放行的 VLAN", segments };
+
+    let filtered = pairs;
     if (!isRoutingNode(left) && !sameSubnet(sourceIp, src.mask, destIp)) {
-      remote = remote.filter((iface) => isRoutingNode(right) && iface.ip === left.gateway && adjacentInterfaces(src, iface));
-      if (!remote.length) return `${left.name} 缺少可用默认网关`;
+      filtered = filtered.filter((pair) => isRoutingNode(right) && pair.remote.ip === left.gateway);
+      if (!filtered.length) return { reason: `${left.name} 缺少可用默认网关`, segments };
     }
     if (!isRoutingNode(right) && !sameSubnet(destIp, dst.mask, sourceIp)) {
-      local = local.filter((iface) => isRoutingNode(left) && iface.ip === right.gateway && adjacentInterfaces(iface, dst));
-      if (!local.length) return `${right.name} 缺少可用返回网关`;
+      filtered = filtered.filter((pair) => isRoutingNode(left) && pair.local.ip === right.gateway);
+      if (!filtered.length) return { reason: `${right.name} 缺少可用返回网关`, segments };
     }
-    const peers = remote.filter((peer) => local.some((iface) => adjacentInterfaces(iface, peer)));
-    if (!peers.length) return `${left.name} 与 ${right.name} 没有同 VLAN、同网段的可用接口`;
-    if (isRoutingNode(left) && !nodeCanRouteTo(left, destIp, peers, nodes, start)) {
-      return `${left.name} 缺少到 ${destIp} 的可用直连、动态或静态路由`;
+    if (!filtered.length) return { reason: `${left.name} 与 ${right.name} 没有同 VLAN、同网段的可用接口`, segments };
+    // 与选路绑定同一对接口，避免共享 Trunk 上把另一子接口的 ACL 应用于本帧。
+    const selected = filtered.find(pair => pair.remote.ip === destIp) ||
+      filtered.find(pair => !isRoutingNode(left) || nodeCanRouteTo(left, destIp, [pair.remote], nodes, start, ripTables));
+    if (!selected) {
+      return { reason: `${left.name} 缺少到 ${destIp} 的可用直连、动态或静态路由`, segments };
     }
-    // 只有经过有效三层转发，下一段才能重新选择 VLAN。
+    segments.push({ start, end: i, txIface: selected.local, rxIface: selected.remote, ingress: selected.ingress });
     start = i;
-    vlans = new Set(["*"]);
+    skippedL3Reason = "";
   }
-  return "";
+  return { reason: "", segments };
+}
+
+function routeFailureReason(path, options = {}) {
+  return analyzePathSegments(path, options).reason;
 }
 
 function normalizeFlowIps(source, dest, flow = {}) {
-  return {
-    ...flow,
-    sourceIp: flow.sourceIp || primaryIp(source),
-    destIp: flow.destIp || primaryIp(dest)
-  };
+  const destIp = flow.destIp || primaryIp(dest);
+  let sourceIp = flow.sourceIp;
+  if (!sourceIp && source?.running && dest?.running && destIp && isRoutingNode(source)) {
+    const peers = discoverL2Reachable(source, null, n => n === dest || isRoutingNode(n));
+    const direct = peers.find(p => p.targetNode === dest && p.rxIface.ip === destIp);
+    const best = direct ? null : bestRouteNextHops(source, destIp, flow.ripTables);
+    sourceIp = (direct || peers.find(p => best.has(p.rxIface.ip)))?.txIface.ip;
+  }
+  return { ...flow, sourceIp: sourceIp || primaryIp(source), destIp };
 }
 
 function formatAclBlockReason(block) {
@@ -4526,24 +6220,326 @@ function isRoutingNode(node) {
   return ["router", "l3switch", "firewall"].includes(node?.type);
 }
 
-function nodeCanRouteTo(node, destIp, peers, pathNodes, index) {
+function networkAddressOf(ip, mask) {
+  const prefix = maskToPrefix(mask || "255.255.255.0");
+  const maskNum = prefix <= 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  const num = (ipToNumber(ip) & maskNum) >>> 0;
+  return `${(num >>> 24) & 255}.${(num >>> 16) & 255}.${(num >>> 8) & 255}.${num & 255}`;
+}
+
+function ripInterfaceSilent(node, iface) {
+  const silent = ensureRipStore(node).silentInterfaces;
+  if (!silent.length) return false;
+  const norm = normalizeInterfaceName(iface.name);
+  return silent.some((item) => item === "all" || normalizeInterfaceName(item) === norm);
+}
+
+function interfaceLinkOperational(node, iface) {
+  if (!activeIpInterface(iface)) return false;
+  if (/^(vlanif|loopback|null)/i.test(iface.name)) return true;
+  const physical = normalizeInterfaceName(iface.name.split(".")[0]);
+  const links = linksOf(node.id).filter((link) => normalizeInterfaceName(link.a === node.id ? link.aPort : link.bPort) === physical);
+  return !links.length || links.some(linkUsableForTraffic);
+}
+
+function ripInterfaceDeclared(node, iface) {
+  // 有接线时按物理/子接口的可用链路宣告；有意不接线的教学 LAN 仍保持可宣告。
+  if (!interfaceLinkOperational(node, iface)) return false;
+  const rip = ensureRipStore(node);
+  if (!rip.networks.length) return false;
+  return rip.networks.some((net) => {
+    const info = classfulInfo(net);
+    return info && ipInNetwork(iface.ip, info.major, info.mask);
+  });
+}
+
+function ripCanReceiveFrom(sender, receiver) {
+  const sv = ensureRipStore(sender).version;
+  const rv = ensureRipStore(receiver).version;
+  const sendVers = sv === "2" ? [2] : [1];
+  const recvVers = rv === "2" ? [2] : (rv === "1" ? [1] : [1, 2]);
+  return sendVers.some((v) => recvVers.includes(v));
+}
+
+function computeRipRoutingTables() {
+  const tables = new Map();
+  const ripNodes = state.nodes.filter((n) => n.running && isRoutingNode(n) && n.protocols?.RIP && ensureRipStore(n).networks.length);
+  if (!ripNodes.length) return tables;
+
+  // 1) 初始化各路由器在 RIP 中宣告的直连网段（cost = 0）
+  const localNets = new Map();
+  ripNodes.forEach((node) => {
+    const routeMap = new Map();
+    const owned = new Set();
+    node.interfaces.forEach((iface) => {
+      if (!activeIpInterface(iface)) return;
+      const prefix = maskToPrefix(iface.mask || "24");
+      const dest = networkAddressOf(iface.ip, iface.mask || "24");
+      const mask = maskToDotted(prefix);
+      const key = `${dest}/${prefix}`;
+      owned.add(key);
+      if (ripInterfaceDeclared(node, iface)) {
+        routeMap.set(key, [{ dest, mask, prefix, cost: 0, nextHop: "", outIface: iface.name, learnedFrom: node.id, direct: true }]);
+      }
+    });
+    localNets.set(node.id, owned);
+    tables.set(node.id, routeMap);
+  });
+
+  // 2) 通过纯二层带 VLAN BFS 发现 RIP 邻居（避免调用 findPath 造成递归）
+  const adjacencies = [];
+  const ripIdSet = new Set(ripNodes.map((n) => n.id));
+  ripNodes.forEach((node) => {
+    const declaredIfaces = node.interfaces.filter((i) => ripInterfaceDeclared(node, i) && !ripInterfaceSilent(node, i));
+    if (!declaredIfaces.length) return;
+    const peers = discoverL2Reachable(node, declaredIfaces, (cand) => cand.id !== node.id && ripIdSet.has(cand.id));
+    peers.forEach(({ targetNode, txIface, rxIface }) => {
+      if (!ripInterfaceDeclared(targetNode, rxIface) || ripInterfaceSilent(targetNode, rxIface)) return;
+      if (!ripCanReceiveFrom(targetNode, node)) return;
+      adjacencies.push({ receiver: node, sender: targetNode, outIface: txIface, nextHop: rxIface.ip, linkIface: rxIface });
+    });
+  });
+
+  // 3) Bellman-Ford 距离矢量松弛（最大有效跳数 15，支持水平分割与 ECMP）
+  for (let round = 0; round < 16; round += 1) {
+    let changed = false;
+    adjacencies.forEach(({ receiver, sender, outIface, nextHop, linkIface }) => {
+      const senderTable = tables.get(sender.id);
+      const recvTable = tables.get(receiver.id);
+      const recvOwned = localNets.get(receiver.id);
+      const senderVer = ensureRipStore(sender).version;
+      const linkMajor = classfulInfo(linkIface.ip)?.major || "";
+      senderTable.forEach((entries) => {
+        entries.forEach((entry) => {
+          if (entry.learnedFrom === receiver.id) return; // 水平分割
+          const newCost = entry.cost + 1;
+          if (newCost > 15) return;
+          let dest = entry.dest;
+          let mask = entry.mask;
+          let prefix = entry.prefix;
+          // RIPv1（或未配置 undo summary 时的 v1 发送）跨主类网段按主类边界通告
+          if (senderVer !== "2") {
+            const info = classfulInfo(dest);
+            if (info && info.major !== linkMajor) {
+              dest = info.major;
+              mask = info.mask;
+              prefix = info.prefix;
+            }
+          }
+          const key = `${dest}/${prefix}`;
+          if (recvOwned.has(key)) return;
+          const candidate = { dest, mask, prefix, cost: newCost, nextHop, outIface: outIface.name, learnedFrom: sender.id, direct: false };
+          const existing = recvTable.get(key);
+          if (!existing || newCost < existing[0].cost) {
+            recvTable.set(key, [candidate]);
+            changed = true;
+          } else if (newCost === existing[0].cost && !existing.some((item) => item.nextHop === nextHop && item.outIface === outIface.name)) {
+            existing.push(candidate);
+            changed = true;
+          }
+        });
+      });
+    });
+    if (!changed) break;
+  }
+  return tables;
+}
+
+function computeRipRoutesForNode(nodeId, ripTables = null) {
+  const table = (ripTables || computeRipRoutingTables()).get(nodeId);
+  if (!table) return [];
+  const routes = [];
+  table.forEach((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.direct) routes.push(entry);
+    });
+  });
+  return routes.sort((a, b) => a.dest.localeCompare(b.dest) || a.prefix - b.prefix);
+}
+
+function setOspfCost(iface, lower) {
+  const cost = Number(lower.match(/^ospf cost (\d+)$/)?.[1]);
+  if (!iface || !(cost >= 1 && cost <= 65535)) return false;
+  iface.ospfCost = cost;
+  return true;
+}
+
+function ospfAreaId(area) {
+  const text = String(area ?? "0");
+  if (validIpv4(text)) return ipToNumber(text);
+  return /^\d+$/.test(text) && Number(text) <= 0xffffffff ? Number(text) : null;
+}
+
+function ospfAreaFor(node, iface) {
+  const ospf = node.ospf;
+  if (iface.ospf) return ospfAreaId(iface.ospf.area);
+  const match = ospf.networks.find(rule => validIpv4(rule.network) &&
+    (rule.wildcard === "0" || validIpv4(rule.wildcard)) && ipMatchesWildcard(iface.ip, rule.network, rule.wildcard));
+  if (match) return ospfAreaId(match.area);
+  // 兼容早期只保存 OSPF 勾选状态的实验；一旦存在显式配置，未宣告的口不参加。
+  if (!ospf.process && !ospf.networks.length && !ospf.areas.length && !node.interfaces.some(p => p.ospf)) return 0;
+  return null;
+}
+
+// 每次选路只建立一次邻接图。缓存键是本次路由计算的快照，不跨命令复用。
+const ospfSnapshots = new WeakMap();
+function ospfTopology(snapshot) {
+  if (snapshot && ospfSnapshots.has(snapshot)) return ospfSnapshots.get(snapshot);
+  const graph = new Map();
+  for (const node of state.nodes) {
+    if (!node.running || !isRoutingNode(node) || !node.protocols.OSPF) continue;
+    const areas = new Map();
+    for (const iface of node.interfaces.filter((iface) => interfaceLinkOperational(node, iface))) {
+      const area = ospfAreaFor(node, iface);
+      if (area !== null) areas.set(iface, area);
+    }
+    if (areas.size) graph.set(node.id, { node, areas, edges: [], routes: null });
+  }
+  for (const { node, areas, edges } of graph.values()) {
+    const peers = discoverL2Reachable(node, [...areas.keys()], n => graph.has(n.id));
+    for (const { targetNode, txIface, rxIface } of peers) {
+      const target = graph.get(targetNode.id);
+      const area = areas.get(txIface);
+      if (area !== target.areas.get(rxIface) || maskToPrefix(txIface.mask) !== maskToPrefix(rxIface.mask)) continue;
+      if (node.ospf.routerId && node.ospf.routerId === targetNode.ospf.routerId) continue;
+      edges.push({ target, area, txIface, rxIface });
+    }
+  }
+  // 单向能到达不能建立邻接（例如 Hybrid 只放行一个方向）。
+  for (const vertex of graph.values()) {
+    vertex.edges = vertex.edges.filter(e => e.target.edges.some(r => r.target === vertex && r.txIface === e.rxIface && r.rxIface === e.txIface));
+  }
+  if (snapshot) ospfSnapshots.set(snapshot, graph);
+  return graph;
+}
+
+function ospfRoutes(node, snapshot = null) {
+  if (!node.protocols.OSPF || !node.running) return [];
+  const root = ospfTopology(snapshot).get(node.id);
+  if (!root) return [];
+  if (root.routes) return root.routes;
+  const routes = new Map();
+  const cost = iface => Number(iface.ospfCost) > 0 ? Number(iface.ospfCost) : 1;
+  const prefixKey = iface => `${networkAddressOf(iface.ip, iface.mask)}/${maskToPrefix(iface.mask)}`;
+  const local = new Set(node.interfaces.filter((iface) => interfaceLinkOperational(node, iface)).map(prefixKey));
+  const queue = root.edges.map(edge => ({ edge, first: edge, distance: cost(edge.txIface) }));
+  const visited = new Set();
+  while (queue.length) {
+    queue.sort((a, b) => b.distance - a.distance);
+    const { edge, first, distance } = queue.pop();
+    const vertex = edge.target;
+    const nextHop = first.rxIface.ip;
+    const id = `${vertex.node.id}|${edge.area}|${nextHop}`;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    // 简化的区域约束：不同非骨干区不直接互传。
+    const canReach = area => area === edge.area || area === 0 || edge.area === 0;
+    for (const [iface, area] of vertex.areas) {
+      const key = prefixKey(iface);
+      if (local.has(key) || !canReach(area)) continue;
+      const entry = { dest: networkAddressOf(iface.ip, iface.mask), mask: iface.mask, prefix: maskToPrefix(iface.mask),
+        cost: distance + cost(iface), nextHop, outIface: first.txIface.name };
+      const best = routes.get(key);
+      if (!best || entry.cost < best[0].cost) routes.set(key, [entry]);
+      else if (entry.cost === best[0].cost && !best.some(r => r.nextHop === nextHop)) best.push(entry);
+    }
+    for (const e of vertex.edges) {
+      if (e.target !== root && canReach(e.area)) queue.push({ edge: e, first, distance: distance + cost(e.txIface) });
+    }
+  }
+  root.routes = [...routes.values()].flat();
+  return root.routes;
+}
+
+function ospfRouteLines(node) {
+  return ospfRoutes(node).map(r => `${r.dest}/${r.prefix} OSPF Pre 10 Cost ${r.cost} via ${r.nextHop} ${r.outIface}`);
+}
+
+function displayOspfText(node, command) {
+  if (command === "display ospf routing") return ospfRouteLines(node).join("\n") || "No OSPF route found.";
+  const peers = ospfTopology().get(node.id)?.edges || [];
+  return [`OSPF Process ${node.ospf.process || 1} with Router ID ${node.ospf.routerId || primaryIp(node) || "0.0.0.0"}`,
+    ...(peers.length ? peers.map(e => `${e.target.node.name} Full ${e.rxIface.ip} ${e.txIface.name} Area ${e.area}`) : ["No peer found."])
+  ].join("\n");
+}
+
+function bestRouteNextHops(node, destIp, ripTables = null) {
+  const candidates = [];
+  (node.routes || []).forEach((route) => {
+    if (!routeMatchesIp(route, destIp) || !staticRouteNextHopUsable(node, route, ripTables)) return;
+    candidates.push({ prefix: maskToPrefix(route.mask), pref: staticPreference(route), cost: 0, nextHop: route.nextHop });
+  });
+  computeRipRoutesForNode(node.id, ripTables).forEach((route) => {
+    if (ipInNetwork(destIp, route.dest, route.mask)) {
+      candidates.push({ prefix: route.prefix, pref: 100, cost: route.cost, nextHop: route.nextHop });
+    }
+  });
+  for (const route of ospfRoutes(node, ripTables)) {
+    if (ipInNetwork(destIp, route.dest, route.mask)) {
+      candidates.push({ prefix: route.prefix, pref: 10, cost: route.cost, nextHop: route.nextHop });
+    }
+  }
+  if (!candidates.length) return new Set();
+  candidates.sort((a, b) => (b.prefix - a.prefix) || (a.pref - b.pref) || (a.cost - b.cost));
+  const top = candidates[0];
+  return new Set(
+    candidates
+      .filter((c) => c.prefix === top.prefix && c.pref === top.pref && c.cost === top.cost)
+      .map((c) => c.nextHop)
+  );
+}
+
+function nodeCanRouteTo(node, destIp, peers, pathNodes, index, ripTables = null) {
   if (peers.some((iface) => iface.ip === destIp)) return true;
+  const best = bestRouteNextHops(node, destIp, ripTables);
+  if (best.size) return peers.some((peer) => best.has(peer.ip));
   if (dynamicRouteAlongPath(node, destIp, pathNodes, index)) return true;
-  // 下一跳必须是当前二层段对端的真实地址，不能仅凭位于某个直连网段就放行。
-  return (node.routes || []).some((route) => routeMatchesIp(route, destIp) && peers.some((peer) => peer.ip === route.nextHop));
+  return false;
 }
 
 function dynamicRouteAlongPath(node, destIp, pathNodes = [], index = 0) {
-  const protocol = ["OSPF", "RIP", "ISIS", "BGP"].find((name) => node.protocols?.[name]);
-  if (!protocol) return false;
   const routed = pathNodes.slice(index).filter((item) => isRoutingNode(item) && item.interfaces.some(activeIpInterface));
-  if (!routed.length || !routed.every((item) => item.protocols?.[protocol])) return false;
-  return routed.some((item) => item.interfaces.some((iface) => activeIpInterface(iface) && sameSubnet(iface.ip, iface.mask, destIp)));
+  if (!routed.length) return false;
+  return ["ISIS", "BGP"].some((protocol) =>
+    node.protocols?.[protocol]
+    && routed.every((item) => item.protocols?.[protocol])
+    && routed.some((item) => item.interfaces.some((iface) => activeIpInterface(iface) && sameSubnet(iface.ip, iface.mask, destIp)))
+  );
 }
 
 function routeMatchesIp(route, ip) {
   if (!route?.dest || !route?.mask) return false;
   return ipInNetwork(ip, route.dest, route.mask);
+}
+
+const nextHopReachabilitySnapshots = new WeakMap();
+function reachableRoutingNextHops(node, snapshot) {
+  let cache = snapshot ? nextHopReachabilitySnapshots.get(snapshot) : null;
+  if (cache?.has(node.id)) return cache.get(node.id);
+  const set = new Set(
+    discoverL2Reachable(node, null, (cand) => cand.id !== node.id && isRoutingNode(cand))
+      .map((item) => item.rxIface.ip)
+  );
+  if (snapshot) {
+    if (!cache) { cache = new Map(); nextHopReachabilitySnapshots.set(snapshot, cache); }
+    cache.set(node.id, set);
+  }
+  return set;
+}
+
+function staticRouteNextHopUsable(node, route, snapshot = null) {
+  if (!node?.running || !routeDisplayable(route)) return false;
+  const locals = node.interfaces
+    .filter((iface) => interfaceLinkOperational(node, iface) && sameSubnet(iface.ip, iface.mask, route.nextHop));
+  if (!locals.length) return false;
+  // 孤立无接线的教学单机保留配置态静态候选；接入真实拓扑时校验二层邻居下一跳实际可达。
+  const hasUnwiredCandidate = locals.some((iface) => {
+    if (/^(vlanif|loopback|null)/i.test(iface.name)) return !linksAt(node.id).length;
+    const physical = normalizeInterfaceName(iface.name.split(".")[0]);
+    return !linksOf(node.id).some((link) => normalizeInterfaceName(link.a === node.id ? link.aPort : link.bPort) === physical);
+  });
+  if (hasUnwiredCandidate) return true;
+  return reachableRoutingNextHops(node, snapshot).has(route.nextHop);
 }
 
 function startSimulation() {
@@ -4579,6 +6575,7 @@ function setNodePower(node, running) {
 }
 
 function syncSimulationStateFromDevices() {
+  for (const node of state.nodes) if (!node.running) learnedTables.delete(node);
   state.running = state.nodes.some((node) => node.running);
   if (state.running && !ticker) {
     ticker = setInterval(() => {
@@ -4597,7 +6594,7 @@ function syncSimulationStateFromDevices() {
 function resetCliView(nodeId) {
   state.cliNodeId = nodeId;
   state.cliMode = "user";
-  state.cliInterface = state.cliVlan = state.cliOspf = state.cliArea = state.cliAcl = null;
+  state.cliInterface = state.cliVlan = state.cliOspf = state.cliArea = state.cliAcl = state.cliRip = null;
   state.cliPool = state.cliUserInterface = null;
 }
 
@@ -4645,8 +6642,8 @@ function loadTemplate(name) {
     const pc2 = add("pc", 180, 420, { name: "PC2" });
     const sw = add("switch", 420, 335, { name: "Access_SW" });
     const core = add("l3switch", 690, 335, { name: "Core_SW", protocols: { ...defaultProtocols("l3switch"), VLAN: true, OSPF: true, STP: true } });
-    const ar = add("router", 950, 335, { name: "AR_Border", protocols: { ...defaultProtocols("router"), OSPF: true, NAT: true } });
-    const fw = add("firewall", 1210, 335, { name: "USG_FW", protocols: { ...defaultProtocols("firewall"), NAT: true, ACL: true } });
+    const ar = add("router", 950, 335, { name: "AR_Border", protocols: { ...defaultProtocols("router"), OSPF: true } });
+    const fw = add("firewall", 1210, 335, { name: "USG_FW", protocols: { ...defaultProtocols("firewall"), ACL: true } });
     const sv = add("server", 690, 545, { name: "Server1" });
     sw.protocols.VLAN = true;
     sw.vlans = ["10", "20"];
@@ -4674,6 +6671,23 @@ function loadTemplate(name) {
     const app = add("server", 120, 160, { name: "AppSrv" });
     const db = add("server", 120, 340, { name: "DbSrv" });
     [spine1, spine2, leaf1, leaf2].forEach((n) => { n.protocols.VLAN = true; n.protocols.STP = true; });
+    setIp(border, "GE0/0/0", "172.20.0.1", "30");
+    setIp(fw, "GE0/0/0", "172.20.0.2", "30");
+    addRoute(border, "10.20.0.0", "24", "172.20.0.2");
+    for (const [i, spine, server] of [[1, spine1, app], [2, spine2, db]]) {
+      // 独立的上联和服务器网段，避免把两条防火墙链路桥进服务器 VLAN。
+      spine.interfaces[0].vlan = String(100 + i);
+      spine.vlans = ["1", String(100 + i)];
+      setIp(fw, `GE1/0/${i - 1}`, `172.20.${i}.1`, "30");
+      setIp(spine, `Vlanif${100 + i}`, `172.20.${i}.2`, "30");
+      setIp(spine, "Vlanif1", `10.20.0.${i}`);
+      setIp(server, "Ethernet0/0/1", `10.20.0.${i * 10}`);
+      server.gateway = `10.20.0.${i}`;
+      addRoute(spine, "0.0.0.0", "0", `172.20.${i}.1`);
+      addRoute(fw, "10.20.0.0", "24", `172.20.${i}.2`);
+    }
+    ensureServerServices(app).http.enabled = true;
+    app.protocols.HTTP = true;
     addLink(border.id, fw.id); addLink(fw.id, spine1.id); addLink(fw.id, spine2.id); addLink(spine1.id, leaf1.id); addLink(spine1.id, leaf2.id); addLink(spine2.id, leaf1.id); addLink(spine2.id, leaf2.id); addLink(leaf1.id, app.id); addLink(leaf2.id, db.id);
   }
   if (name === "wlan") {
@@ -4683,8 +6697,24 @@ function loadTemplate(name) {
     const sw = add("switch", 430, 300, { name: "PoE_SW", protocols: { ...defaultProtocols("switch"), VLAN: true, STP: true } });
     const ap1 = add("ap", 190, 190, { name: "AP_Office" });
     const ap2 = add("ap", 190, 420, { name: "AP_Guest" });
-    const pc = add("pc", 430, 520, { name: "Wireless_Client" });
-    addLink(cloud.id, ar.id); addLink(ar.id, ac.id); addLink(ac.id, sw.id); addLink(sw.id, ap1.id); addLink(sw.id, ap2.id); addLink(sw.id, pc.id);
+    const pc = add("pc", 150, 65, { name: "Wireless_Client", model: "STA" });
+    const guest = add("pc", 150, 555, { name: "Guest_Client", model: "STA" });
+    const web = add("server", 1410, 300, { name: "WLAN_Server" });
+    setIp(ar, "GE0/0/0", "203.0.113.1");
+    setIp(ar, "GE0/0/1", "192.168.50.1");
+    setIp(web, "Ethernet0/0/1", "203.0.113.10");
+    web.gateway = "203.0.113.1";
+    ensureServerServices(web).http.enabled = true;
+    web.protocols.HTTP = true;
+    addLink(cloud.id, ar.id); addLink(ar.id, ac.id); addLink(ac.id, sw.id);
+    for (const [ap, host, suffix] of [[ap1, pc, 10], [ap2, guest, 20]]) {
+      setIp(host, "WLAN0", `192.168.50.${suffix}`);
+      host.gateway = "192.168.50.1";
+      host.notes = "无线接入按二层桥接模拟；可 ping 203.0.113.10 验证完整路径。";
+      addLink(sw.id, ap.id, { bPort: "GE0/0/0" });
+      addLink(ap.id, host.id, { aPort: "WLAN-Radio0", bPort: "WLAN0", cable: "Wireless" });
+    }
+    addLink(cloud.id, web.id);
   }
   if (name === "lab-ospf") {
     state.stage = normalizeStageSize({ width: 2200, height: 1300 });
@@ -4891,6 +6921,7 @@ function promptText() {
   if (state.cliMode === "vlan") return `[${node.name}-vlan${state.cliVlan}]`;
   if (state.cliMode === "ospf-area") return `[${node.name}-ospf-${state.cliOspf}-area-${state.cliArea}]`;
   if (state.cliMode === "ospf") return `[${node.name}-ospf-${state.cliOspf}]`;
+  if (state.cliMode === "rip") return `[${node.name}-rip-${state.cliRip}]`;
   if (state.cliMode === "acl") return `[${node.name}-acl-${state.cliAcl}]`;
   if (state.cliMode === "ip-pool") return `[${node.name}-ip-pool-${state.cliPool}]`;
   if (state.cliMode === "aaa") return `[${node.name}-aaa]`;
@@ -6444,12 +8475,15 @@ function migrateSavedNode(node) {
   node.interfaces = Array.isArray(node.interfaces) ? node.interfaces.filter((p) => p && typeof p === "object") : [];
   node.protocols = node.protocols || {};
   node.routes = node.routes || [];
+  node.natAddressGroups = Array.isArray(node.natAddressGroups) ? node.natAddressGroups : [];
   node.vlans = node.vlans || [];
   node.ospf = node.ospf || { process: "", routerId: "", areas: [], networks: [] };
   node.ospf.areas = node.ospf.areas || [];
   node.ospf.networks = node.ospf.networks || [];
   node.ospf.process = node.ospf.process || "";
   node.ospf.routerId = node.ospf.routerId || "";
+  ensureRipStore(node);
+  ensureMacVlans(node);
   node.dhcpPools = node.dhcpPools || [];
   node.dhcpEnabled = node.dhcpEnabled || false;
   node.aaaEnabled = node.aaaEnabled || false;
@@ -6461,18 +8495,7 @@ function migrateSavedNode(node) {
   node.trunkPorts = node.trunkPorts || [];
   node.modeCommand = node.modeCommand || "";
   (node.interfaces || []).forEach((p) => {
-    p.ip = p.ip || "";
-    p.mask = p.mask || "";
-    p.vlan = p.vlan || "";
-    p.linkType = p.linkType || "access";
-    p.trunkAllow = p.trunkAllow || [];
-    p.dot1q = p.dot1q || "";
-    p.ospf = p.ospf || null;
-    p.dhcpSelect = p.dhcpSelect || "";
-    p.arpBroadcast = !!p.arpBroadcast;
-    p.desc = p.desc || "";
-    p.status = p.status || "up";
-    p.trafficFilters = p.trafficFilters || {};
+    ensureInterfaceFields(p);
   });
   ensureAclStore(node);
   if (node.type === "server") ensureServerServices(node);
@@ -6558,26 +8581,68 @@ function findExistingInterface(node, name) {
 }
 
 function inferRoutes(node) {
-  return node.interfaces.filter((i) => i.ip).map((i) => `${networkOf(i.ip, i.mask)} Direct ${i.name}`);
+  return node.interfaces.filter(activeIpInterface).map((i) => `${networkOf(i.ip, i.mask)} Direct ${i.name}`);
+}
+
+function learnDeliveredFrames(path, segments) {
+  const learn = (node, type, key, row) => {
+    if (!learnedTables.has(node)) learnedTables.set(node, { mac: new Map(), arp: new Map() });
+    const table = learnedTables.get(node)[type];
+    table.delete(key);
+    table.set(key, { ...row, time: state.seconds });
+    if (table.size > 512) table.delete(table.keys().next().value);
+  };
+  for (const { start, end, txIface, rxIface, ingress } of segments) {
+    const src = getNode(path[start]), peer = getNode(path[end]);
+    for (const { node, port, vlan } of ingress) {
+      const mac = nodeMac(src);
+      if (mac && port) learn(node, "mac", `${vlan}/${mac}`, { mac, vlan, port, peer: src });
+    }
+    // ARP 只记录同一二层段的下一跳，不把远端主机或路由器其他口当作直接邻居。
+    if (!/^serial/i.test(txIface.name)) {
+      learn(src, "arp", rxIface.ip, { mac: nodeMac(peer), ip: rxIface.ip, port: txIface, peer });
+    }
+  }
+}
+
+function macPortAllowsVlan(node, port, vlan) {
+  const type = String(port?.linkType || "access").toLowerCase();
+  if (type === "trunk") return trunkAllowsVlan(port, vlan);
+  if (type === "hybrid") {
+    return hybridAllowsVlan(port, vlan) || (port.macVlanEnabled && ensureMacVlans(node).some((item) => String(item.vlan) === String(vlan)));
+  }
+  return String(port?.vlan || "1") === String(vlan);
+}
+
+function learnedRows(node, type) {
+  const table = learnedTables.get(node)?.[type];
+  if (!table || !node.running) return [];
+  for (const [key, row] of table) {
+    if (state.seconds - row.time >= 300 || state.seconds < row.time || !row.peer.running ||
+        getNode(row.peer.id) !== row.peer || nodeMac(row.peer) !== row.mac || row.port.status === "down" ||
+        (type === "mac" && (!macPortAllowsVlan(node, row.port, row.vlan) || !linksOf(node.id, linkUsableForTraffic).some(link =>
+          findExistingInterface(node, link.a === node.id ? link.aPort : link.bPort) === row.port))) ||
+        (type === "arp" && (!activeIpInterface(row.port) || !row.peer.interfaces.some(p => p.ip === row.ip && activeIpInterface(p))))) {
+      table.delete(key);
+    }
+  }
+  return [...table.values()];
 }
 
 function macTable(node) {
-  return state.links
-    .filter((l) => linkUsableForTraffic(l) && (l.a === node.id || l.b === node.id))
-    .map((l, index) => {
-      const peer = getNode(l.a === node.id ? l.b : l.a);
-      const port = l.a === node.id ? l.aPort : l.bPort;
-      return `${fakeMac(peer?.id || index).padEnd(18)} VLAN ${String(index + 1).padEnd(4)} ${port.padEnd(12)} dynamic ${peer?.name || "unknown"}`;
-    });
+  return learnedRows(node, "mac").map(({ mac, vlan, port, peer }) =>
+    `${formatVrpMac(mac).padEnd(18)} VLAN ${String(vlan).padEnd(4)} ${port.name.padEnd(12)} dynamic ${peer.name}`);
 }
 
 function arpTable(node) {
-  return neighborNodes(node.id)
-    .flatMap((peer) => peer.interfaces.filter((i) => i.ip).map((i) => `${i.ip.padEnd(16)} ${fakeMac(peer.id).padEnd(18)} ${peer.name}`));
+  return learnedRows(node, "arp").map(({ ip, mac, peer }) =>
+    `${ip.padEnd(16)} ${formatVrpMac(mac).padEnd(18)} ${peer.name}`);
 }
 
 function fakeMac(seed) {
-  const hex = Array.from(String(seed)).reduce((sum, ch) => sum + ch.charCodeAt(0), 0).toString(16).padStart(6, "0").slice(-6);
+  let hash = 0x45d9;
+  for (const ch of String(seed || "")) hash = (hash * 131 + ch.charCodeAt(0)) & 0xffffff;
+  const hex = hash.toString(16).padStart(6, "0");
   return `54-45-00-${hex.slice(0, 2)}-${hex.slice(2, 4)}-${hex.slice(4, 6)}`.toUpperCase();
 }
 
@@ -6628,6 +8693,7 @@ function normalizeDeviceType(value) {
 
 function normalizeCable(value) {
   const text = String(value || "Auto").toLowerCase();
+  if (/wireless|无线/.test(text)) return "Wireless";
   if (/copper|铜/.test(text)) return "Copper";
   if (/fiber|光/.test(text)) return "Fiber";
   if (/serial|串/.test(text)) return "Serial";
@@ -6690,8 +8756,10 @@ function attr(element, name) {
 
 function networkOf(ip, mask) {
   if (!ip) return "0.0.0.0/0";
-  const prefix = mask && mask.includes(".") ? maskToPrefix(mask) : Number(mask || 24);
-  return `${ip}/${prefix}`;
+  const effective = mask || "255.255.255.0";
+  if (!validIpv4(ip) || !validMask(effective)) return `${ip}/${maskToPrefix(effective)}`;
+  const prefix = maskToPrefix(effective);
+  return `${networkAddressOf(ip, effective)}/${prefix}`;
 }
 
 function maskToPrefix(mask) {
@@ -6729,7 +8797,7 @@ function findInterfaceByName(node, name) {
   const normalized = normalizeInterfaceName(name);
   let iface = node.interfaces.find((i) => normalizeInterfaceName(i.name) === normalized);
   if (!iface) {
-    iface = {
+    iface = ensureInterfaceFields({
       name,
       status: "up",
       ip: "",
@@ -6737,10 +8805,10 @@ function findInterfaceByName(node, name) {
       vlan: "",
       linkType: "access",
       desc: ""
-    };
+    });
     node.interfaces.push(iface);
   }
-  return iface;
+  return ensureInterfaceFields(iface);
 }
 
 function normalizeInterfaceName(name) {
