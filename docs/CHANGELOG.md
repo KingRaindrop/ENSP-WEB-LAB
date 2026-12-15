@@ -1,14 +1,18 @@
 # 更新日志
 
+## [v1.1.2] - 2026-12-15
+
+- **实验协议与命令增强**：新增 Hybrid 端口（`port hybrid pvid / untagged / tagged vlan` 及 `undo`）、`mac-vlan`（VLAN 视图 MAC 绑定 + 接口 `mac-vlan enable`）、RIP 配置视图（`[R1-rip-1]`、`version 1|2`、`undo summary`、主类 `network`、`silent-interface` 与距离矢量路由学习/显示）以及 VRP / PC 端 `tracert` 逐跳追踪；二层寻路升级为带 `(nodeId, VLAN, tagged)` 状态的帧转发 BFS，同交换机不同 Access VLAN 严格隔离。
+- **复测修复**：修复逻辑接口 ACL 不生效、`all` 撤销单个 VLAN 无效、管理 VLANIF 劫持透传、静态主路（含经交换机对端断链）失效后不切 RIP 备路、静态路由掩码/`preference`/非法输入与原文同步问题、RIP/OSPF 末端物理断链不撤回、DNS/FTP/丢包与 Tracert 结果不一致、只读查询污染接口表、`display port vlan` 误报错、接口 `ospf cost` 误切视图、双 CLI 参数校验、配置重读丢字段与导出空行；OSPF 邻居与路由改按宣告网段/区域/代价计算，数据中心与 WLAN 模板补齐可验证地址和 AP 接入，MAC/ARP 表按运行态学习并在端口改 VLAN 后失效，DHCP 增加基于地址池的自动取址与多网卡/租约处理，NAT 地址池与绑定可正确配置和往返。
+- **验证**：新增 [综合场景测试](../tests/scenarios.test.mjs)（12 项）、[修复专项回归](../tests/fixes.test.mjs)（17 项）和 [45 项严格网络诊断](../reports/network-audit.mjs)；`cf_ver` 的 `npm test` 统一运行两套回归、修复专项与严格诊断。详细验收见 [v1.1.2 说明](./RELEASE-v1.1.2.md) 与 [修复验证报告](../reports/network-fix-report.md)。
+
 ## [v1.1.1] - 2026-12-14
 
 - **工程与存档**：移除导出前的递归清空操作，仅允许写入空工程目录。模板独立编号，已保存项目继续使用原 ID；恢复旧存档时按实际编号分配设备、链路、标注和报文 ID。云端重试使用点击时的快照。
 - **转发仿真**：检查二层段的完整 VLAN 交集、物理口与子接口、网关、实际下一跳和返回路径。修正园区网、单臂路由和 ACL 模板，避免重复占用端口。
 - **配置**：保留 ACL 端口和 ICMP 类型，删除 ACL 时清理旧镜像和接口引用。两种 CLI 均按视图区分 DHCP 与 OSPF 的 `network`。批量 VLAN 支持区间，导出不再附加示例 OSPF 和 VLAN。导入后修改常见字段会同步到导出配置，读取文本时优先识别 UTF-8，兼容 GBK。
 - **界面与安全**：顶栏左上角公网 IP 检测替换为 GitHub 仓库链接，移除第三方 IP 检测代码，页面与 Worker CSP 的 `connect-src` 收紧为 `'self'`。
-- **实验协议与命令增强**：新增 Hybrid 端口（`port hybrid pvid / untagged / tagged vlan` 及 `undo`）、`mac-vlan`（VLAN 视图 MAC 绑定 + 接口 `mac-vlan enable`）、RIP 配置视图（`[R1-rip-1]`、`version 1|2`、`undo summary`、主类 `network`、`silent-interface` 与距离矢量路由学习/显示）以及 VRP / PC 端 `tracert` 逐跳追踪；二层寻路升级为带 `(nodeId, VLAN, tagged)` 状态的帧转发 BFS。
-- **复测修复**：修复逻辑接口 ACL 不生效、`all` 撤销单个 VLAN 无效、管理 VLANIF 劫持透传、静态主路失效后不切 RIP 备路、静态路由掩码/`preference`/非法输入问题、RIP 断链不撤回、DNS/FTP/丢包与 Tracert 结果不一致、只读界面查询污染接口表、双 CLI 参数校验及配置重读丢字段；OSPF 邻居与路由改按宣告网段/区域/代价计算，数据中心与 WLAN 模板补齐可验证地址和 AP 接入，MAC/ARP 表按运行态学习，DHCP 增加基于地址池的自动取址，NAT 地址池与绑定可正确配置和往返。
-- **验证**：新增无需联网的 [回归测试](../tests/regression.test.mjs)、[修复专项回归](../tests/fixes.test.mjs) 和 [45 项网络诊断](../reports/network-audit.mjs)；`cf_ver` 的 `npm test` 会运行两套回归、修复专项与严格诊断。运行方式及手动验收见 [v1.1.1 说明](./RELEASE-v1.1.1.md) 与 [修复验证报告](../reports/network-fix-report.md)。
+- **验证**：新增无需联网的 [回归测试](../tests/regression.test.mjs)，运行方式及手动验收见 [v1.1.1 说明](./RELEASE-v1.1.1.md)。
 
 ## [v1.1.0] - 2026-11-09
 

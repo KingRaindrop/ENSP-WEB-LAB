@@ -1,6 +1,6 @@
 # 文档索引
 
-> 项目：[eNSP Web Lab](../README.md) ｜ 当前版本：**v1.1.1**（2026-12-14）
+> 项目：[eNSP Web Lab](../README.md) ｜ 当前版本：**v1.1.2**（2026-12-15）
 
 `docs/` 按「**主线 / 增强包 / 归档**」三层组织：主线文档持续维护，增强包文档对应 v1.0.0 引入的功能模块，归档目录只保存过程性报告、不再更新。
 
@@ -13,11 +13,12 @@
 | [DEPLOY.md](./DEPLOY.md) | 部署指南：纯静态托管、Cloudflare Worker、KV 与令牌、验证与回滚 | 要上线 / 部署时 |
 | [USAGE.md](./USAGE.md) | 使用手册：拓扑编辑、导入导出、终端命令、ACL、快捷键、仿真逻辑 | 想知道怎么用 |
 | [CHANGELOG.md](./CHANGELOG.md) | 全部版本变更记录、修复清单、未来计划 | 想了解某个版本改了什么 |
-| [RELEASE-v1.1.1.md](./RELEASE-v1.1.1.md) | 当前版本变更、测试与升级说明 | 验证 / 升级时 |
+| [RELEASE-v1.1.2.md](./RELEASE-v1.1.2.md) | 当前版本（v1.1.2）变更、测试与升级说明 | 验证 / 升级时 |
+| [RELEASE-v1.1.1.md](./RELEASE-v1.1.1.md) | 上一版（v1.1.1）的变更与升级说明 | 查阅历史版本时 |
 | [RELEASE-v1.1.0.md](./RELEASE-v1.1.0.md) | 上一版的云端部署和发布说明 | 查阅历史版本时 |
 | [BUG.md](./BUG.md) | 逻辑审查报告（含修复状态表） | 想追溯历史缺陷与其修复情况 |
-| [../reports/network-fix-report.md](../reports/network-fix-report.md) | v1.1.1 修复验证报告、兼容性边界与后续待办 | 核对实测结论、测试覆盖与待修导出项 |
-| [../reports/network-audit.md](../reports/network-audit.md) | v1.1.1 修复前复测基线报告与诊断说明 | 对照修复前后问题清单 |
+| [../reports/network-fix-report.md](../reports/network-fix-report.md) | v1.1.2 修复验证报告、兼容性边界与后续待办 | 核对实测结论、测试覆盖与待修导出项 |
+| [../reports/network-audit.md](../reports/network-audit.md) | v1.1.2 修复前复测基线报告与诊断说明 | 对照修复前后问题清单 |
 
 ---
 

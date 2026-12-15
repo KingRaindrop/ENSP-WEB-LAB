@@ -3,7 +3,7 @@
 # eNSP Web Lab
 
 <p>
-  <a href="docs/RELEASE-v1.1.1.md"><img src="https://img.shields.io/badge/Version-v1.1.1-0ea5e9?style=flat-square" alt="Version" /></a>
+  <a href="docs/RELEASE-v1.1.2.md"><img src="https://img.shields.io/badge/Version-v1.1.2-0ea5e9?style=flat-square" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm--NC--1.0.0-f97316?style=flat-square" alt="License" /></a>
   <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/stargazers"><img src="https://img.shields.io/github/stars/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=github&label=Stars&color=2563eb" alt="GitHub Stars" /></a>
   <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/network/members"><img src="https://img.shields.io/github/forks/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=github&label=Forks&color=6366f1" alt="GitHub Forks" /></a>
@@ -16,12 +16,12 @@
 
 </div>
 
-**纯前端的 eNSP 风格网络实验平台**。不装 VirtualBox、不跑 QEMU，打开浏览器就能拖设备搭拓扑、敲 VRP 命令、跑 Ping / HTTP / FTP / DNS 实验，还能直接导入导出 eNSP 工程。
+**纯前端的 eNSP 风格网络实验平台**。不装 VirtualBox、不跑 QEMU，打开浏览器就能拖设备搭拓扑、敲 VRP 命令、做 VLAN / Hybrid / MAC-VLAN / RIP / OSPF / ACL 路由交换实验，跑 Ping / Tracert / HTTP / FTP / DNS 验证，还能导入导出 JSON 与 eNSP 工程。
 
 本项目旨在提供线上模拟方案尽可能解决eNSP无法在最新系统上运行的问题(指的是无法安装，各种报错等等痛点)
 ，本方案导出的文件支持直接导入到eNSP
 
-当前版本 **v1.1.1**（2026-12-14）
+当前版本 **v1.1.2**（2026-12-15）
 
 ---
 
@@ -66,16 +66,22 @@ python -m http.server 8000     # 或直接双击 index.html
 
 ---
 
-## 🆕 本次更新 · v1.1.1
+## 🆕 本次更新 · v1.1.2
 
 - **协议与转发增强**：新增 Hybrid 端口（`port hybrid pvid / untagged / tagged vlan`）、`mac-vlan`、RIP 配置视图（`[R1-rip-1]`、`version 1|2`、`undo summary`、主类 `network`、`silent-interface` 与 15 跳距离矢量学习）、`tracert` 逐跳追踪；二层寻路升级为带 `(nodeId, VLAN, tagged)` 状态的帧转发 BFS，同交换机不同 Access VLAN 严格隔离。
 - **核心实验修复**：修复 Vlanif/单臂子接口 ACL 不生效、Trunk/Hybrid `all` 撤销单 VLAN 无效、管理 VLANIF 切断二层透传、静态主路失效不切 RIP 备路、RIP/OSPF 末端物理断链不撤回、静态路由 `preference 1–255`、OSPF 区域/通配符/代价与邻接判定、双网卡 DNS 与 100% 丢包服务/Tracert 一致性、双 CLI 只读查询污染接口表及配置重读丢字段。
 - **模板与配套补齐**：数据中心与 WLAN 模板补齐可验证地址和 AP 接入；MAC/ARP 改为运行态学习（300 秒老化）；DHCP 支持基于地址池的自动取址（`ipconfig /renew` 与界面按钮）；NAT 支持多 `address-group` 与 `nat outbound` 配置、校验和导出。
+- **离线回归与诊断**：新增综合场景、修复专项与 45 项严格诊断（Node.js 22+，无需安装运行依赖）：根目录可运行 `node tests/regression.test.mjs`、`node tests/scenarios.test.mjs`、`node tests/fixes.test.mjs`、`node reports/network-audit.mjs --strict`，或在 `cf_ver/` 下执行 `npm test` 一键全跑。
+
+👉 [v1.1.2 变更及验证说明](docs/RELEASE-v1.1.2.md) ｜ [修复验证报告](reports/network-fix-report.md) ｜ [完整更新日志](docs/CHANGELOG.md)
+
+## 上一版本 · v1.1.1
+
 - 导出 eNSP 工程只写入空的目标工程目录，遇到已有内容会停止，不清空目录。可换一个空目录或修改项目名称再试。
 - 每次加载模板都会创建独立项目；再次保存已打开的历史项目仍会更新原项目。切换模板前请先保存或下载当前实验。
-- 新增离线测试与严格诊断（Node.js 22+，无需安装运行依赖）：在根目录可分别运行 `node tests/regression.test.mjs`、`node tests/scenarios.test.mjs`、`node tests/fixes.test.mjs`、`node reports/network-audit.mjs --strict`，或在 `cf_ver/` 下执行 `npm test` 一键全跑。
+- 修正单臂路由、VLAN 隔离、网关与下一跳判定，以及 ACL 端口/ICMP 类型、DHCP 地址池和 OSPF 配置往返；顶栏移除公网 IP 检测并收紧 CSP；引入首套离线回归测试。
 
-👉 [v1.1.1 变更及验证说明](docs/RELEASE-v1.1.1.md) ｜ [修复验证报告](reports/network-fix-report.md) ｜ [完整更新日志](docs/CHANGELOG.md)
+👉 [v1.1.1 变更及验证说明](docs/RELEASE-v1.1.1.md)
 
 ## 上一版本 · v1.1.0
 
@@ -128,8 +134,9 @@ python -m http.server 8000     # 或直接双击 index.html
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署指南：静态托管、Cloudflare Worker、KV、令牌、验证与回滚 |
 | [docs/USAGE.md](docs/USAGE.md) | 使用手册：拓扑、导入导出、终端命令、ACL、快捷键、仿真逻辑 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 更新日志（含已知遗留） |
-| [docs/RELEASE-v1.1.1.md](docs/RELEASE-v1.1.1.md) | 当前版本变更、验证与升级说明 |
-| [reports/network-fix-report.md](reports/network-fix-report.md) | v1.1.1 修复验证报告、兼容性边界与后续待办 |
+| [docs/RELEASE-v1.1.2.md](docs/RELEASE-v1.1.2.md) | 当前版本（v1.1.2）变更、验证与升级说明 |
+| [docs/RELEASE-v1.1.1.md](docs/RELEASE-v1.1.1.md) | 上一版本（v1.1.1）变更与升级说明 |
+| [reports/network-fix-report.md](reports/network-fix-report.md) | v1.1.2 修复验证报告、兼容性边界与后续待办 |
 | [reports/network-audit.md](reports/network-audit.md) | 修复前网络实验复测基线报告（留存对照） |
 | [docs/BUG.md](docs/BUG.md) | 逻辑审查报告（含修复状态表） |
 | [docs/README.md](docs/README.md) | 文档索引与维护约定 |
@@ -176,7 +183,7 @@ python -m http.server 8000     # 或直接双击 index.html
 ├── NOTICE                        版权与必须保留的 Required Notice 声明
 ├── docs/                         文档（索引：docs/README.md）
 │   ├── DEPLOY.md · USAGE.md      部署指南 · 使用手册
-│   ├── CHANGELOG.md · RELEASE-v1.1.1.md · BUG.md
+│   ├── CHANGELOG.md · RELEASE-v1.1.2.md · RELEASE-v1.1.1.md · BUG.md
 │   ├── enhancements/             增强包实现与集成文档
 │   └── archive/                  v1.0.0 过程性报告归档
 └── cf_ver/                       Cloudflare Worker 云端版（可选）
