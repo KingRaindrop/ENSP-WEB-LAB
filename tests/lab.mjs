@@ -17,7 +17,7 @@ function element() {
   };
 }
 
-export function createLab({ cloud = false } = {}) {
+export function createLab({ cloud = false, cloudSync = false } = {}) {
   const elements = new Map();
   const storage = new Map();
   const get = (id) => {
@@ -49,9 +49,12 @@ export function createLab({ cloud = false } = {}) {
   });
   context.window = context;
   const root = new URL(cloud ? '../cf_ver/public/' : '../', import.meta.url);
-  const html = readFileSync(new URL('index.html', root), 'utf8');
+  const html = readFileSync(new URL('index.html', root), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
   for (const [, file] of html.matchAll(/<script src="\.\/(.*?)"/g)) {
     vm.runInContext(readFileSync(new URL(file, root), 'utf8'), context, { filename: file, timeout: 4000 });
+  }
+  if (cloud && cloudSync && !html.includes('./cf-sync.js')) {
+    vm.runInContext(readFileSync(new URL('cf-sync.js', root), 'utf8'), context, { filename: 'cf-sync.js', timeout: 4000 });
   }
   context.state = vm.runInContext('state', context);
   context.startLab = (name) => {

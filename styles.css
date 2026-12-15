@@ -173,16 +173,41 @@ button:active {
 }
 
 .link-tool-strong {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 44px;
+  padding: 2px 4px;
   color: #fff;
   border-color: #14b8a6;
   background: #0f766e;
-  font-size: 19px;
+}
+
+.link-tool-strong .tool-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.link-tool-strong .tool-label {
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .link-tool-strong:hover {
   color: #fff;
   border-color: #2dd4bf;
   background: #115e59;
+}
+
+.tool.active.link-tool-strong,
+.tool.active.link-tool-strong:hover {
+  border-color: #fb7185;
+  background: var(--brand);
 }
 
 .tool.danger {

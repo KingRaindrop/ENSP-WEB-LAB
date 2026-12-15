@@ -1,6 +1,6 @@
 # eNSP Web Lab - Cloudflare Worker 版本
 
-把纯前端 eNSP Web Lab 包装为 Cloudflare Worker：静态资源由 `[assets]` 绑定提供，云端项目持久化通过 KV + `/api/projects` 实现。前端保留现有 localStorage，额外提供 `cf-sync.js` 浮动面板做云端同步。
+把纯前端 eNSP Web Lab 包装为 Cloudflare Worker：静态资源由 `[assets]` 绑定提供，后端保留基于 KV + `/api/projects` 的「云端项目」持久化接口。**公开 CF 演示版默认不在 `public/index.html` 中加载 `cf-sync.js`（已移除右下角 `☁` 按钮）**；自部署用户如需跨设备/多人同步拓扑，按下方「前端使用（自部署启用）」一行即可开启。
 
 ## 目录结构
 
@@ -14,7 +14,7 @@ cf_ver/
   src/
     worker.js          # Worker 入口：/api/projects* 走 KV，其余走静态资源 + 安全响应头
   public/              # 静态资源（由 scripts/sync-public.mjs 生成，勿直接修改）
-    index.html         # 已引入 cf-sync.js
+    index.html         # 公开 CF 版默认未引入 cf-sync.js（自部署可按需引入）
     app.js             # 现有核心逻辑（与根目录一致）
     app-improvements.js
     command-autocomplete.js
@@ -105,9 +105,14 @@ Worker 对所有静态资源统一下发：
 
 项目 `data` 字段直接是 `app.js` 的 `serialize()` 输出（含 nodes/links/annotations/stage/packets/events/counters），加载时调 `hydrate(data)` 还原。
 
-## 前端使用
+## 前端使用（自部署启用云端项目）
 
-页面右下角出现 `☁` 按钮，点开面板：
+「云端项目」是基于 Cloudflare KV 的带密码在线拓扑存档云盘（保存/加载 `serialize()` JSON 快照），面向自部署场景（如个人多设备同步或教师分发实验拓扑）。
+
+1. 在 `cf_ver/public/index.html` 中 `<script src="./app.js"></script>` 之后添加 `<script src="./cf-sync.js"></script>`；
+2. 绑定 `PROJECTS` KV 并通过 `npx wrangler secret put ADMIN_TOKEN` 配置管理员令牌后重新部署。
+
+启用后页面右下角会出现 `☁` 按钮，点开面板：
 - **保存到云端**：把当前拓扑快照上传到 KV（key 用 project.id）
 - **↧ 加载**：从云端加载某个项目并替换当前画布
 - **× 删除**：删除云端项目
@@ -121,4 +126,4 @@ Worker 对所有静态资源统一下发：
 - KV 单值上限 25MB，一般拓扑远小于此；超大项目建议仍用导出 JSON 备份。
 - `wrangler.toml` 未启用鉴权时 `/api/*` 返回 503（fail-closed），公开部署前必须设置 `ADMIN_TOKEN`。
 - 顶栏链接在新标签页打开 [GitHub 仓库](https://github.com/KingRaindrop/ENSP-WEB-LAB)，不再调用公网 IP 检测服务。页面的 `connect-src` 仅允许同源请求。
-- `cf-sync.js` 仅做加法增强；如需纯静态托管、不要云端，可直接删 `public/cf-sync.js` 并从 `index.html` 移除其 `<script>`。
+- `cf-sync.js` 仅做加法增强，公开 CF 版默认未加载；若完全不需要云端 API，纯静态托管直接部署仓库根目录即可。

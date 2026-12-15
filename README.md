@@ -29,7 +29,7 @@
 
 | 入口 | 地址 | 说明 |
 |---|---|---|
-| 在线体验 | https://ensp.closeai.wtf/ | 已部署，含云端项目同步 |
+| 在线体验 | https://ensp.closeai.wtf/ | 在线演示版（使用浏览器本地保存，已移除云端项目 `☁` 按钮） |
 | 本地打开 | `index.html` | 下载仓库后双击即可，无需任何依赖 |
 
 ---
@@ -42,15 +42,18 @@
 
 点击按钮后：克隆仓库到你的 GitHub → 自动创建 KV 命名空间 → 部署到你的 Cloudflare 账号，全程无需本地环境。
 
-部署完成后（可选）到 **Cloudflare Dashboard → Workers & Pages → ensp-web-lab → Settings → Variables and Secrets** 添加 `ADMIN_TOKEN`（类型选 **Secret**），云端项目同步即可使用。
-不配置也不影响其它功能，只是 `/api/*` 会返回 503（fail-closed）。
+> **关于「云端项目（☁ 按钮）」的自部署说明**：
+> 「云端项目」是基于 Cloudflare KV 的**带密码在线拓扑存档云盘**（把 `serialize()` 拓扑快照存入 KV，便于跨电脑或师生共享，与浏览器本地 `localStorage` 独立）。为避免公开访客误点需要管理员令牌的入口，**公开 CF 演示版默认已移除右下角 `☁` 面板**。
+> 自部署版若要开启云端项目同步，只需两步：
+> 1. 在 `cf_ver/public/index.html` 的 `<script src="./app.js"></script>` 后加入 `<script src="./cf-sync.js"></script>` 并重新部署；
+> 2. 在 Cloudflare Dashboard（**Workers & Pages → 你的 Worker → Settings → Variables and Secrets**）添加 Secret `ADMIN_TOKEN`（或执行 `npx wrangler secret put ADMIN_TOKEN`）。未配置 `ADMIN_TOKEN` 时 `/api/*` 返回 503（fail-closed），不影响画图与本地保存。
 
 ### 其它部署方式
 
 | 方式 | 适用场景 | 文档 |
 |---|---|---|
 | **纯静态托管** | 教学演示、内网部署、GitHub Pages / 任意 CDN | 直接部署仓库根目录（`index.html` + `app.js` + 样式），无后端 |
-| **Cloudflare Worker** | 需要多端共享项目（云端保存 / 加载 / 删除） | `cf_ver/`，静态资源 + KV 存储 + 令牌鉴权 |
+| **Cloudflare Worker（自部署可选云端项目）** | 线上托管；自部署可按需启用 KV 云端项目同步 | `cf_ver/`，静态资源 + 可选 `cf-sync.js` / KV 存储 + `ADMIN_TOKEN` 鉴权 |
 
 **本地先跑起来（30 秒）：**
 

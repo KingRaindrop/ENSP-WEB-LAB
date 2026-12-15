@@ -54,7 +54,7 @@ sample-topology.txt
 
 ## 二、Cloudflare Worker 云端版（可选）
 
-`cf_ver/` 把同一套前端包装成 Worker：静态资源由 `[assets]` 绑定提供，云端项目通过 KV + `/api/projects` 存取，前端右下角出现 `☁` 面板。
+`cf_ver/` 把同一套前端包装成 Worker：静态资源由 `[assets]` 绑定提供，后端同时预留基于 KV + `/api/projects` 的「云端项目」存取接口。**公开 CF 演示版默认不加载 `cf-sync.js`（不显示右下角 `☁` 按钮）**；自部署用户如需跨设备保存/加载拓扑，可按下方 2.4 节启用。
 
 ### 2.0 一键部署（推荐，无需本地环境）
 
@@ -66,12 +66,11 @@ sample-topology.txt
 2. 读取仓库根目录的 [`wrangler.jsonc`](../wrangler.jsonc)，自动创建 KV 命名空间并绑定为 `PROJECTS`；
 3. 用 Workers Builds 执行 `npx wrangler deploy`，部署到你的账号。
 
-**部署完成后还需要一步**（否则 `/api/*` 返回 503）：
+**自部署如需启用「云端项目（☁ 按钮）」同步**（默认关闭，不启用也能正常使用所有本地仿真与存档功能）：
 
-> Cloudflare Dashboard → **Workers & Pages** → 选择刚创建的 Worker → **Settings → Variables and Secrets**
-> → 添加变量 `ADMIN_TOKEN`，类型选 **Secret**，值用 `openssl rand -hex 32` 生成。
+1. 在克隆仓库的 `cf_ver/public/index.html` 中，于 `<script src="./app.js"></script>` 下方加入 `<script src="./cf-sync.js"></script>` 并提交触发重新部署；
+2. 在 Cloudflare Dashboard → **Workers & Pages** → 选择刚创建的 Worker → **Settings → Variables and Secrets** → 添加变量 `ADMIN_TOKEN`（类型选 **Secret**，值可用 `openssl rand -hex 32` 生成），或执行 `npx wrangler secret put ADMIN_TOKEN`。未配置时 `/api/*` 一律返回 503（fail-closed）。
 
-也可以在克隆出来的仓库里执行 `npx wrangler secret put ADMIN_TOKEN` 后重新部署。
 
 **说明：** 根目录的 `wrangler.jsonc` 只服务于一键部署，其中的 KV `id` 是占位值，Cloudflare 会在你的账号里创建新命名空间后回填。
 仓库所有者的生产环境用的是 `cf_ver/wrangler.toml`（不入库），**不要在本仓库根目录手动执行 `wrangler deploy`**，否则会覆盖同名 Worker 配置。
@@ -137,9 +136,16 @@ routes = [
 
 该域名所在的 zone 必须在你自己的 Cloudflare 账号下。
 
-### 2.4 云端同步怎么用
+### 2.4 云端项目是什么 & 自部署怎么启用
 
-部署后页面右下角出现 `☁` 按钮：
+**「云端项目」是给自部署版本准备的带密码在线拓扑存档云盘**：把当前实验的 `serialize()` 快照（JSON，上限 10MB）存到你账号下的 Cloudflare KV（`PROJECTS`），用于换电脑、换浏览器或师生共用实验模板；与浏览器自身的 `localStorage` 本地保存完全独立。
+
+- **公开 CF 演示版**：已在 `cf_ver/public/index.html` 移除 `cf-sync.js` 引用，不显示右下角 `☁` 按钮，避免公开访客误点需要管理员令牌的界面。
+- **自部署版启用方法**：
+  1. 在 `cf_ver/public/index.html` 的 `</body>` 前加入 `<script src="./cf-sync.js"></script>`；
+  2. 确保已绑定 `PROJECTS` KV 并配置 `ADMIN_TOKEN` Secret，然后重新部署。
+
+启用后页面右下角会出现 `☁` 按钮：
 
 - **保存到云端**：上传当前拓扑快照（key 为项目 ID）
 - **↧ 加载**：从云端拉取项目并替换当前画布

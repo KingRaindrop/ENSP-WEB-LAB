@@ -330,7 +330,11 @@ test('云端前端和本地版共享相同脚本与样式', () => {
 });
 
 test('云端面板和 Worker 联调：不同模板分开保存、重试保持快照、修改只更新当前项目', async () => {
-  const lab = createLab({ cloud: true });
+  // 公开 CF 版默认不加载云端项目按钮；自部署开启 cf-sync.js 后可联调 KV 存储。
+  const publicCloud = createLab({ cloud: true });
+  assert.equal(publicCloud.document.getElementById('cfFab'), null);
+
+  const lab = createLab({ cloud: true, cloudSync: true });
   const store = new Map();
   const env = {
     ADMIN_TOKEN: 'local-test-only',
