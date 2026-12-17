@@ -21,7 +21,7 @@
 **纯前端的 eNSP 风格网络实验平台**。不装 VirtualBox、不跑 QEMU，打开浏览器就能拖设备搭拓扑、敲 VRP 命令、做 VLAN / Hybrid / MAC-VLAN / RIP / OSPF / ACL 路由交换实验，跑 Ping / Tracert / HTTP / FTP / DNS 验证，还能导入导出 JSON 与 eNSP 工程。
 
 本项目旨在提供线上模拟方案尽可能解决eNSP无法在最新系统上运行的问题(指的是无法安装，各种报错等等痛点)
-，本方案导出的文件支持直接导入到eNSP
+，本方案导出的文件支持直接导入到eNSP(实验性功能)
 
 当前版本 **v1.1.2**（2026-12-15）
 
