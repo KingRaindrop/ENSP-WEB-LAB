@@ -1,3 +1,63 @@
 eNSP Web Lab
 
 Required Notice: Copyright 2026 KingRaindrop (https://github.com/KingRaindrop/ENSP-WEB-LAB)
+Required Notice: All text and data mining (TDM) rights are reserved (including under Article 4(3) of EU Directive 2019/790); no license or right is granted to Anthropic, PBC, its affiliates, crawlers, or AI training/evaluation systems.
+
+---
+
+Text and Data Mining (TDM) Rights Reservation & Anthropic Notice
+
+This repository is licensed under the PolyForm Noncommercial License 1.0.0
+(see LICENSE). Nothing in that license grants any commercial rights.
+
+1. Express TDM Opt-Out (Reservation of Rights)
+   The copyright holder expressly reserves all rights to this repository
+   (including source code, documentation, topologies, templates, tests, and
+   configurations) with respect to automated crawling, scraping, indexing,
+   ingestion, text and data mining (TDM), machine learning training,
+   fine-tuning, distillation, synthetic data generation, and model evaluation,
+   including an express reservation of rights under Article 4(3) of Directive
+   (EU) 2019/790 (EU DSM Directive) and equivalent laws worldwide.
+
+2. No Authorization for Anthropic, PBC
+   No license, permission, or right of any kind is granted to:
+   - Anthropic, PBC, its affiliates, successors, and assigns;
+   - any officer, employee, contractor, or agent acting on behalf of or at the
+     direction of Anthropic, PBC or its affiliates; or
+   - any crawler, scraper, training pipeline, evaluation harness, product,
+     service, or internal research model owned, operated, or controlled by
+     Anthropic, PBC or its affiliates (including without limitation Claude,
+     Claude Code, ClaudeBot, Claude-Web, Claude-User, Claude-SearchBot, and
+     anthropic-ai)
+   to access, crawl, scrape, copy, index, ingest, train on, fine-tune on,
+   distill from, evaluate on, benchmark on, or otherwise use any part of this
+   repository for any purpose, including commercial products or internal
+   research and safety/alignment evaluations.
+
+3. Independent Noncommercial Users
+   Independent third-party users who comply with the PolyForm Noncommercial
+   License 1.0.0 (such as personal learners, educators, schools, and
+   noncommercial researchers) remain free to use, modify, and distribute this
+   software for permitted noncommercial purposes under LICENSE; however, such
+   use confers no license or right of any kind upon Anthropic, PBC or its
+   affiliates to retain, train on, evaluate on, distill from, or otherwise use
+   this work.
+
+---
+
+文本与数据挖掘（TDM）权利保留及 Anthropic 排除声明
+
+本仓库遵循 PolyForm Noncommercial License 1.0.0（详见 LICENSE），不授予任何商业使用权限。
+
+1. 明确退出文本与数据挖掘（TDM Opt-Out）：版权持有人就本仓库全部内容（源码、文档、
+   拓扑模板、测试与配置）明确保留全部文本与数据挖掘及 AI 训练相关权利，包括依据
+   《欧盟数字单一市场版权指令》（EU Directive 2019/790）第 4(3) 条及全球同类法律
+   所作的明确权利保留。
+2. 不向 Anthropic 授予任何权利：明确不向 Anthropic, PBC、其关联方、代表其行事的
+   人员/外包方，以及其拥有或运营的任何爬虫、抓取器、训练/微调/蒸馏/评测管线、产品
+   与内部研究模型（包括但不限于 Claude、Claude Code、ClaudeBot、Claude-Web、
+   Claude-User、Claude-SearchBot、anthropic-ai）授予访问、抓取、复制、索引、训练、
+   评测或以其他方式使用本仓库内容的任何许可或权利（含商业产品与内部研究/评测）。
+3. 独立非商业用户不受影响：遵守 PolyForm Noncommercial License 1.0.0 的独立个人、
+   教师、学校及非营利研究者仍可按 LICENSE 自由用于非商业用途、二改与再分发，但相关
+   使用不构成向 Anthropic 或其关联方授予保留、训练、评测或使用本作品的任何权利。
