@@ -14,40 +14,45 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10MB，远小于 KV 单值上限 25M
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const MAX_NAME_LENGTH = 200;
 
-function json(data, status = 200, extra = {}) {
+function jsonResponse(data, status = 200, extra = {}) {
   return new Response(JSON.stringify(data), { status, headers: { ...JSON_HEADERS, ...extra } });
 }
 
-function timingSafeEqualStr(a, b) {
-  const enc = new TextEncoder();
-  const bufA = enc.encode(a);
-  const bufB = enc.encode(b);
-  if (bufA.byteLength !== bufB.byteLength) return false;
+function timingSafeEqualStrings(a, b) {
+  const encoder = new TextEncoder();
+  const leftBytes = encoder.encode(a);
+  const rightBytes = encoder.encode(b);
+  if (leftBytes.byteLength !== rightBytes.byteLength) return false;
   // Cloudflare Workers 提供 crypto.subtle.timingSafeEqual（非标准扩展）；
   // 不可用时退化为逐字节恒时 XOR 比较。
   if (typeof crypto !== "undefined" && crypto.subtle && typeof crypto.subtle.timingSafeEqual === "function") {
-    return crypto.subtle.timingSafeEqual(bufA, bufB);
+    return crypto.subtle.timingSafeEqual(leftBytes, rightBytes);
   }
   let diff = 0;
-  for (let i = 0; i < bufA.byteLength; i++) diff |= bufA[i] ^ bufB[i];
+  for (let i = 0; i < leftBytes.byteLength; i++) diff |= leftBytes[i] ^ rightBytes[i];
   return diff === 0;
 }
 
-async function authorized(request, env) {
+async function checkAuthorization(request, env) {
   if (!env.ADMIN_TOKEN) return { ok: false, reason: "unconfigured" };
   const header = request.headers.get("Authorization") || "";
   const match = header.match(/^Bearer\s+(\S+)$/i);
   if (!match) return { ok: false, reason: "unauthorized" };
-  if (!timingSafeEqualStr(match[1], env.ADMIN_TOKEN)) return { ok: false, reason: "unauthorized" };
+  if (!timingSafeEqualStrings(match[1], env.ADMIN_TOKEN)) return { ok: false, reason: "unauthorized" };
   return { ok: true };
 }
 
 function projectIdFromPath(pathname) {
   const id = pathname.replace(/^\/api\/projects\/?/, "");
-  return id ? decodeURIComponent(id) : null;
+  if (!id) return null;
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    return "%invalid%";
+  }
 }
 
-function validProjectId(id) {
+function isValidProjectId(id) {
   return typeof id === "string" && ID_PATTERN.test(id);
 }
 
@@ -85,32 +90,32 @@ async function handleProjects(request, env, id) {
         updatedAt: (k.metadata && k.metadata.updatedAt) || ""
       }));
       summaries.sort((a, b) => (b.updatedAt || "").localeCompare(a.updatedAt || ""));
-      return json({ projects: summaries });
+      return jsonResponse({ projects: summaries });
     }
-    if (!validProjectId(id)) return json({ error: "invalid project id" }, 400);
+    if (!isValidProjectId(id)) return jsonResponse({ error: "invalid project id" }, 400);
     const raw = await env.PROJECTS.get(id, "json");
-    if (!raw) return json({ error: "not found" }, 404);
-    return json(raw);
+    if (!raw) return jsonResponse({ error: "not found" }, 404);
+    return jsonResponse(raw);
   }
 
   if (request.method === "POST") {
     const contentLength = Number(request.headers.get("Content-Length") || "0");
-    if (contentLength > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
+    if (contentLength > MAX_BODY_BYTES) return jsonResponse({ error: "payload too large" }, 413);
     const buffer = await request.arrayBuffer();
-    if (buffer.byteLength > MAX_BODY_BYTES) return json({ error: "payload too large" }, 413);
+    if (buffer.byteLength > MAX_BODY_BYTES) return jsonResponse({ error: "payload too large" }, 413);
     const text = new TextDecoder().decode(buffer);
     let parsed;
     try {
       parsed = JSON.parse(text);
     } catch {
-      return json({ error: "invalid json" }, 400);
+      return jsonResponse({ error: "invalid json" }, 400);
     }
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ error: "invalid body" }, 400);
-    if (!validProjectId(parsed.id)) return json({ error: "invalid project id" }, 400);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return jsonResponse({ error: "invalid body" }, 400);
+    if (!isValidProjectId(parsed.id)) return jsonResponse({ error: "invalid project id" }, 400);
     const name = typeof parsed.name === "string" && parsed.name.trim()
       ? parsed.name.trim().slice(0, MAX_NAME_LENGTH)
       : parsed.id;
-    if (parsed.data !== null && typeof parsed.data !== "object") return json({ error: "invalid data" }, 400);
+    if (parsed.data !== null && typeof parsed.data !== "object") return jsonResponse({ error: "invalid data" }, 400);
     const payload = {
       id: parsed.id,
       name,
@@ -120,17 +125,17 @@ async function handleProjects(request, env, id) {
     await env.PROJECTS.put(parsed.id, JSON.stringify(payload), {
       metadata: { updatedAt: payload.updatedAt, name }
     });
-    return json({ ok: true, id: parsed.id, updatedAt: payload.updatedAt });
+    return jsonResponse({ ok: true, id: parsed.id, updatedAt: payload.updatedAt });
   }
 
   if (request.method === "DELETE") {
-    if (!id) return json({ error: "missing id" }, 400);
-    if (!validProjectId(id)) return json({ error: "invalid project id" }, 400);
+    if (!id) return jsonResponse({ error: "missing id" }, 400);
+    if (!isValidProjectId(id)) return jsonResponse({ error: "invalid project id" }, 400);
     await env.PROJECTS.delete(id);
-    return json({ ok: true, id });
+    return jsonResponse({ ok: true, id });
   }
 
-  return json({ error: "method not allowed" }, 405);
+  return jsonResponse({ error: "method not allowed" }, 405);
 }
 
 export default {
@@ -138,23 +143,23 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname.startsWith("/api/projects")) {
-      const auth = await authorized(request, env);
+      const auth = await checkAuthorization(request, env);
       if (!auth.ok) {
         if (auth.reason === "unconfigured") {
           // fail-closed：未配置 ADMIN_TOKEN 时明确拒绝，绝不开放 KV
-          return json({ error: "API disabled: ADMIN_TOKEN secret is not configured. Run `npx wrangler secret put ADMIN_TOKEN` and redeploy." }, 503, corsHeaders(request));
+          return jsonResponse({ error: "API disabled: ADMIN_TOKEN secret is not configured. Run `npx wrangler secret put ADMIN_TOKEN` and redeploy." }, 503, corsHeaders(request));
         }
         return new Response(null, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
       }
       // FAQ-2：KV 未绑定时给出明确提示，而不是 500
       if (!env.PROJECTS) {
-        return json({ error: "API disabled: KV namespace 'PROJECTS' is not bound. Add the KV binding in Dashboard → Workers → your Worker → Settings → Bindings." }, 503, corsHeaders(request));
+        return jsonResponse({ error: "API disabled: KV namespace 'PROJECTS' is not bound. Add the KV binding in Dashboard → Workers → your Worker → Settings → Bindings." }, 503, corsHeaders(request));
       }
       try {
         return await handleProjects(request, env, projectIdFromPath(url.pathname));
-      } catch (err) {
-        console.error("projects api error:", err && err.message);
-        return json({ error: "internal error" }, 500);
+      } catch (error) {
+        console.error("projects api error:", error && error.message);
+        return jsonResponse({ error: "internal error" }, 500);
       }
     }
 
@@ -172,7 +177,7 @@ const SECURITY_HEADERS = {
 };
 
 function withSecurityHeaders(response) {
-  const res = new Response(response.body, response);
-  for (const [key, value] of Object.entries(SECURITY_HEADERS)) res.headers.set(key, value);
-  return res;
+  const securedResponse = new Response(response.body, response);
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) securedResponse.headers.set(key, value);
+  return securedResponse;
 }

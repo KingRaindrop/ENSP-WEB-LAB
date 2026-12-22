@@ -1,0 +1,182 @@
+// node tests/compare-r19.mjs <b2332a0:cf_ver/public> [--json] [--check-zip]
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createLab } from './lab.mjs';
+import { readFrozenAssets, verifiedRelease } from './release-assets.mjs';
+import { copy, points } from './gates-r9.mjs';
+import { ALL_TEMPLATES } from './fixtures.mjs';
+import { registry, summarize } from './ledger-r12.mjs';
+import { probes as ports } from './switch-r19.mjs';
+import { probes as routes } from './routes-r19.mjs';
+import { probes as policy } from './policy-r19.mjs';
+import { probes as operations, extensions } from './operations-r19.mjs';
+
+const probes=Object.fromEntries(Object.entries({...ports,...routes,...policy,...operations})
+  .sort(([a],[b])=>parseInt(a,10)-parseInt(b,10)));
+const ledger=registry(125);
+const primary=[...ledger].filter(([,item])=>item.round>=116).map(([key])=>key.slice(2));
+const keys=Object.keys(probes);
+assert.deepEqual(keys.filter(key=>!key.includes(':')),primary);
+const history=['v1.1.2',...Array.from({length:18},(_,i)=>'r'+(i+1))];
+const versions=[...history,'root','cf'];
+const results={}, samples={}, prerequisites={}, earliest={}, regressions={}, ids={};
+const readCurrent=name=>readFileSync(new URL('../'+name,import.meta.url));
+const baseline=await readFrozenAssets('r18');
+const measure=async(key,lab)=>{
+  // v1.1.2 的历史和自动保存判等包含宿主时间，使用与虚拟防抖时钟一致的毫秒。
+  if (!lab.EnspLab?.appStore) {
+    lab.Date=class extends Date {
+      static now() { return 1600000000000 + lab.clock.now(); }
+      constructor(...args) { super(...(args.length ? args : [1600000000000 + lab.clock.now()])); }
+    };
+  }
+  const {verdict,rows,reason}=await probes[key](lab);
+  assert.ok(['FAIL','PASS','PRE','N/A'].includes(verdict),key);
+  if (verdict==='PRE' || verdict==='N/A') {
+    assert.ok(reason,key);
+    assert.equal(rows,null,key);
+  } else assert.equal(rows.length,points.length,key);
+  return {verdict,rows:copy(rows),reason};
+};
+
+for(const tag of versions) {
+  const readAsset=tag==='v1.1.2'?verifiedRelease(process.argv[2]):tag==='r18'?baseline:history.includes(tag)?await readFrozenAssets(tag):undefined;
+  results[tag]={}; samples[tag]={}; prerequisites[tag]={};
+  for (const key of keys) {
+    const {verdict,rows,reason}=await measure(key,createLab({readAsset,cloud:tag==='cf'}));
+    results[tag][key]=verdict;
+    samples[tag][key]=rows;
+    if (reason) prerequisites[tag][key]=reason;
+    if (!history.includes(tag)) assert.equal(verdict,'PASS',tag+'/'+key+' '+(reason||JSON.stringify(rows.at(-1))));
+  }
+}
+assert.deepEqual(samples.root,samples.cf,'根版与 CF 轨迹不同');
+
+for (const key of keys) {
+  const item=ledger.get('QA'+key.split(':')[0]);
+  if (!item && !extensions.includes(key)) {
+    assert.match(key,/^1\d\d:[a-z]+$/);
+    assert.ok(versions.every(tag=>results[tag][key]==='PASS'),key+' 正常对照');
+  }
+  ids[key]=item?.id??null;
+  earliest[key]=history.find(tag=>results[tag][key]==='FAIL')??null;
+  let previous;
+  for (const tag of history) {
+    const verdict=results[tag][key];
+    if (verdict==='PRE' || verdict==='N/A') continue;
+    if (verdict==='FAIL' && previous && results[previous][key]==='PASS') (regressions[key]??=[]).push([previous,tag]);
+    previous=tag;
+  }
+  if (primary.includes(key)) {
+    assert.equal(item.first,earliest[key],key+' 首败');
+    assert.equal(item.baseline,'r18');
+    assert.equal(item.fixed,'r19');
+    assert.equal(results.r18[key],'FAIL',key+' 冻结包须复现');
+  }
+}
+
+const development=[];
+const rounds=summarize(ledger,regressions,development,116,125);
+let transfers=0;
+for (const cloud of [false,true]) {
+  const reference=createLab({readAsset:baseline}), current=createLab({cloud});
+  for (const template of ALL_TEMPLATES) for (const [from,to] of [[current,reference],[reference,current]]) {
+    from.startLab(template);
+    const before=copy(from.serialize());
+    const imported=to.parseImportedTopology(JSON.stringify(before),'transfer.json');
+    assert.equal(imported.mode,'native');
+    assert.ok(to.hydrate(imported.data));
+    assert.equal(to.state.running,false);
+    to.startSimulation();
+    const after=copy(to.serialize());
+    for (const key of ['project','stage','nodes','links','annotations']) assert.deepEqual(after[key],before[key],template+'/'+key);
+    transfers++;
+  }
+}
+assert.equal(transfers,32);
+const trajectories=Object.values(samples).flatMap(Object.values).filter(Boolean).length;
+const data={points,versions,primary,extensions,ids,earliest,regressions,rounds,development,results,prerequisites,transfers,trajectories,samples};
+
+function exerciseRecovery(lab, text) {
+  const project=lab.parseImportedTopology(text,'failover-r19.json');
+  assert.equal(project.mode,'native');
+  assert.ok(lab.hydrate(project.data));lab.startSimulation();
+  const [left,,via,client,server]=lab.state.nodes;
+  const link=(a,b)=>lab.state.links.find(l=>lab.getNode(l.a).name===a && lab.getNode(l.b).name===b);
+  const primary=link('SW1','SW2'),backup=link('SW5','SW6');
+  lab.handleNodeClick(left.id);
+  const route=protocol=>lab.runCommand('display ip routing-table protocol '+protocol).outputs[0].text;
+  function phase(path) {
+    const packet=lab.runPing(client.id,server.id);
+    const http=lab.simulateHttpRequest(client,'rail.test',80,'/');
+    assert.equal(packet.result,path?'Success':'Failed');
+    assert.equal(http.includes('branch online'),!!path);
+    assert.equal(route('ospf').includes('192.168.2.0/24 OSPF'),path==='ospf');
+    assert.equal(route('rip').includes('192.168.2.0/24 RIP'),!!path);
+    if(path) {
+      assert.equal(packet.pathIds.includes(via.id),path==='rip');
+      assert.equal(lab.runTracert(client.id,server.id).hops.map(h=>h.ip).join(),path==='rip'?
+        '192.168.1.1,172.16.1.2,172.16.2.1,192.168.2.10':'192.168.1.1,10.0.0.2,192.168.2.10');
+    }
+  }
+  phase('ospf');
+  primary.loss=100;phase('rip');
+  backup.loss=100;phase(null);
+  backup.loss=0;phase('rip');
+  primary.loss=0;phase('ospf');
+}
+
+if (process.argv.includes('--check-zip')) {
+  const dir='eNSP-Web-Lab-v1.2.0-r19/';
+  const bytes=readCurrent('dist/eNSP-Web-Lab-v1.2.0-offline-r19.zip');
+  const entries=await createLab().readZipEntries(new File([bytes],'r19.zip'));
+  const assets=new Map(entries.map(entry=>[entry.name,Buffer.from(entry.data)]));
+  const names=['index.html',...Array.from(readCurrent('index.html').toString().matchAll(/<script src="\.\/(.*?)"/g),match=>match[1]),
+    'styles.css','styles-improvements.css','sample-topology.txt','examples/vrp-r18.json','examples/failover-r19.json','LICENSE','NOTICE','docs/USAGE.md','docs/RELEASE-v1.2.0.md',
+    'docs/BUG-REGISTRY.md','docs/COMMAND-COVERAGE-r15.md','docs/COMMAND-COVERAGE-r16.md','docs/COMMAND-COVERAGE-r17.md','docs/COMMAND-COVERAGE-r18.md','docs/COMMAND-COVERAGE-r19.md','docs/COMMAND-COVERAGE-r19.samples.json','docs/AUDIT-v1.2.0.md',...Array.from({length:16},(_,i)=>'docs/AUDIT-v1.2.0-r'+(i+4)+'.md'),
+    ...[9,10,11,12,13,14,15,16,17,18,19].map(i=>'docs/AUDIT-v1.2.0-r'+i+'.samples.json')];
+  assert.equal(entries.length,names.length+1);
+  for (const name of names) assert.ok(assets.get(dir+name)?.equals(readCurrent(name)),name);
+  const readAsset=name=>assets.get(dir+name).toString('utf8');
+  assert.match(readAsset('开始使用.txt'),/r19/);
+  const recorded=JSON.parse(readAsset('docs/AUDIT-v1.2.0-r19.samples.json'));
+  assert.deepEqual(recorded,data);
+  for (const key of keys) assert.deepEqual((await measure(key,createLab({readAsset}))).rows,samples.root[key],key);
+  exerciseRecovery(createLab({readAsset}),readAsset('examples/failover-r19.json'));
+  const zipped=createLab({readAsset});
+  const imp=zipped.parseImportedTopology(readAsset('examples/vrp-r18.json'),'vrp-r18.json');
+  assert.ok(zipped.hydrate(imp.data));
+  zipped.startSimulation();
+  const [client,sw,r1,,server,guest]=zipped.state.nodes;
+  assert.equal(zipped.runPing(client.id,server.id).result,'Success');
+  assert.equal(zipped.runPing(client.id,guest.id).result,'Failed');
+  const terminal=command=>{
+    const output=zipped.createMockElement();
+    zipped.runEndpointCommand({querySelector:()=>output},client,command);
+    return output.textContent;
+  };
+  assert.match(terminal('http lab.test'),/200 OK[\s\S]*RIP v2 OK/);
+  assert.match(terminal('tracert 192.168.2.10'),/192\.168\.1\.1[\s\S]*10\.0\.0\.2[\s\S]*192\.168\.2\.10[\s\S]*Trace complete/);
+  zipped.handleNodeClick(r1.id);
+  assert.match(zipped.runCommand('display rip 1 route').outputs[0].text,/192\.168\.2\.0\/24.*10\.0\.0\.2/);
+  assert.equal(zipped.runTracert(client.id,server.id).hops.map(x=>x.ip).join(),'192.168.1.1,10.0.0.2,192.168.2.10');
+  zipped.cli(sw,'sys','int g0/0/1','undo mac-vlan enable','return');
+  assert.equal(zipped.runPing(client.id,guest.id).result,'Success');
+  assert.equal(zipped.runPing(client.id,server.id).result,'Failed');
+  zipped.cli(sw,'sys','int g0/0/1','mac-vlan enable','return');
+  assert.equal(zipped.runPing(client.id,server.id).result,'Success');
+  zipped.cli(r1,'sys','int g0/0/1','shutdown','return');
+  assert.equal(zipped.runPing(client.id,server.id).result,'Failed');
+  zipped.cli(r1,'sys','int g0/0/1','undo shutdown','return');
+  assert.equal(zipped.runPing(client.id,server.id).result,'Success');
+  for (const template of ALL_TEMPLATES) {
+    zipped.startLab(template);
+    assert.equal(zipped.state.nodes.length===0,template==='empty');
+  }
+  console.error('ZIP PASS',entries.length,'files',ALL_TEMPLATES.length,'templates',keys.length,'traces','+ vrp-r18.json + failover-r19.json');
+}
+if (process.argv.includes('--json')) console.log(JSON.stringify(data));
+else {
+  console.table(rounds);
+  console.log({trajectories,transfers,regressions,earliest});
+}

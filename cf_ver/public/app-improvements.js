@@ -4,7 +4,7 @@
 
 // -------------------- 本地 HTML 转义（防 XSS） --------------------
 // 本文件先于 app.js 加载，不能依赖全局 escapeHtml，故本地实现
-const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+const escapeDialogHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 }[c]));
 
@@ -20,16 +20,17 @@ function handleError(error, context = '操作', silent = false) {
   const errorMessage = error?.message || String(error);
   const fullMessage = `${context}失败: ${errorMessage}`;
 
-  // 记录到事件日志
-  log('bad', 'ERROR', fullMessage);
+  // 此脚本早于主入口加载；初始化失败时也不能让日志函数掩盖原异常。
+  if (typeof globalThis.log === 'function') globalThis.log('bad', 'ERROR', fullMessage);
+  else console.error(fullMessage);
 
   // 显示用户提示
-  if (!silent) {
-    toast(`❌ ${fullMessage}`, 'error');
+  if (!silent && typeof globalThis.toast === 'function') {
+    globalThis.toast(`❌ ${fullMessage}`, 'error');
   }
 
   // 开发环境详细日志
-  if (window.DEBUG) {
+  if (globalThis.DEBUG) {
     console.error(`[${context}]`, error);
   }
 
@@ -38,13 +39,13 @@ function handleError(error, context = '操作', silent = false) {
 
 /**
  * 异步操作包装器，统一错误处理
- * @param {Function} fn - 异步函数
+ * @param {Function} callback - 异步函数
  * @param {string} context - 操作描述
  * @returns {Promise<any>}
  */
-async function safeAsync(fn, context = '操作') {
+async function safeAsync(callback, context = '操作') {
   try {
-    return await fn();
+    return await callback();
   } catch (error) {
     return handleError(error, context);
   }
@@ -57,6 +58,15 @@ const loadingState = {
   message: '',
   overlay: null
 };
+
+// 关闭动画只回收发起关闭的那一层，不能在计时器中读取可能已更换的活动引用。
+function fadeOutOverlay(overlay) {
+  if (!overlay) return;
+  overlay.dataset.closing = 'true';
+  overlay.style.pointerEvents = 'none';
+  overlay.style.opacity = '0';
+  setTimeout(() => overlay.remove(), 200);
+}
 
 /**
  * 显示加载状态
@@ -73,7 +83,7 @@ function showLoading(message = '加载中...') {
   overlay.innerHTML = `
     <div class="loading-spinner">
       <div class="spinner-ring"></div>
-      <div class="loading-text">${escHtml(message)}</div>
+      <div class="loading-text">${escapeDialogHtml(message)}</div>
     </div>
   `;
 
@@ -82,7 +92,7 @@ function showLoading(message = '加载中...') {
 
   // 防止过度渲染
   requestAnimationFrame(() => {
-    overlay.style.opacity = '1';
+    if (overlay === loadingState.overlay) overlay.style.opacity = '1';
   });
 }
 
@@ -90,32 +100,27 @@ function showLoading(message = '加载中...') {
  * 隐藏加载状态
  */
 function hideLoading() {
-  if (loadingState.overlay) {
-    loadingState.overlay.style.opacity = '0';
-    setTimeout(() => {
-      loadingState.overlay?.remove();
-      loadingState.overlay = null;
-    }, 200);
-  }
+  fadeOutOverlay(loadingState.overlay);
+  loadingState.overlay = null;
   loadingState.active = false;
   loadingState.message = '';
 }
 
 /**
  * 带加载状态的异步操作
- * @param {Function} fn - 异步函数
+ * @param {Function} callback - 异步函数
  * @param {string} loadingMessage - 加载提示
  * @param {string} context - 操作上下文
  */
-async function withLoading(fn, loadingMessage, context) {
+async function withLoading(callback, loadingMessage, context) {
   showLoading(loadingMessage);
+  const overlay = loadingState.overlay;
   try {
-    const result = await fn();
-    hideLoading();
-    return result;
+    return await callback();
   } catch (error) {
-    hideLoading();
     return handleError(error, context);
+  } finally {
+    if (overlay === loadingState.overlay) hideLoading();
   }
 }
 
@@ -141,48 +146,136 @@ function showConfirmDialog(options) {
     dialog.innerHTML = `
       <div class="confirm-dialog">
         <div class="confirm-header ${dangerous ? 'dangerous' : ''}">
-          <strong>${escHtml(title)}</strong>
+          <strong>${escapeDialogHtml(title)}</strong>
         </div>
         <div class="confirm-body">
-          <p>${escHtml(message)}</p>
+          <p>${escapeDialogHtml(message)}</p>
         </div>
         <div class="confirm-actions">
-          <button class="dialog-btn cancel-btn">${escHtml(cancelText)}</button>
-          <button class="dialog-btn confirm-btn ${dangerous ? 'danger-btn' : 'primary-btn'}">${escHtml(confirmText)}</button>
+          <button class="dialog-btn cancel-btn">${escapeDialogHtml(cancelText)}</button>
+          <button class="dialog-btn confirm-btn ${dangerous ? 'danger-btn' : 'primary-btn'}">${escapeDialogHtml(confirmText)}</button>
         </div>
       </div>
     `;
 
     document.body.appendChild(dialog);
 
-    const confirmBtn = dialog.querySelector('.confirm-btn');
-    const cancelBtn = dialog.querySelector('.cancel-btn');
+    const confirmButton = dialog.querySelector('.confirm-btn');
+    const cancelButton = dialog.querySelector('.cancel-btn');
 
     const cleanup = (result) => {
+      document.removeEventListener('keydown', handleEscape);
       dialog.style.opacity = '0';
       setTimeout(() => dialog.remove(), 200);
       resolve(result);
     };
 
-    confirmBtn.addEventListener('click', () => cleanup(true));
-    cancelBtn.addEventListener('click', () => cleanup(false));
-    dialog.addEventListener('click', (e) => {
-      if (e.target === dialog) cleanup(false);
+    confirmButton.addEventListener('click', () => cleanup(true));
+    cancelButton.addEventListener('click', () => cleanup(false));
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) cleanup(false);
     });
 
     // ESC 键取消
-    const escHandler = (e) => {
-      if (e.key === 'Escape') {
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
         cleanup(false);
-        document.removeEventListener('keydown', escHandler);
       }
     };
-    document.addEventListener('keydown', escHandler);
+    document.addEventListener('keydown', handleEscape);
 
     // 渐入动画
     requestAnimationFrame(() => {
       dialog.style.opacity = '1';
-      confirmBtn.focus();
+      confirmButton.focus();
+    });
+  });
+}
+
+/**
+ * F04.3 / F04.5 项目切换三选一确认弹窗
+ * 返回值: 'save' | 'apply-and-save' | 'review-drafts' | 'discard' | 'cancel'
+ */
+function showProjectSwitchDialog(options = {}) {
+  const {
+    projectName = 'Untitled.lab',
+    actionLabel = '切换实验',
+    hasUnsavedProjectEdits = true,
+    hasDraft = false,
+    otherDraftNames = [],
+    corruptBackupActive = false
+  } = options;
+
+  return new Promise((resolve) => {
+    const dialog = document.createElement('div');
+    dialog.className = 'confirm-dialog-overlay project-switch-dialog';
+    const title = hasDraft ? '存在未应用的配置草稿' : '当前实验尚未保存';
+    const details = [];
+    if (hasUnsavedProjectEdits) {
+      details.push(`当前实验「${projectName}」存在尚未保存到历史项目的修改。${actionLabel}后，原有自动存档可能被新项目覆盖。`);
+    }
+    if (otherDraftNames.length) {
+      details.push(`其他未应用草稿：${otherDraftNames.join("、")}。请逐份检查并应用；选择放弃会清除本项目的全部草稿。`);
+    } else if (hasDraft) {
+      details.push('配置编辑器中还有未点击“应用配置”的草稿内容；直接保存不会包含未应用草稿。');
+    }
+    if (corruptBackupActive) {
+      details.push('提示：上次损坏的自动存档仍受保护，保存将写入历史项目列表而不会覆盖原损坏存档。');
+    }
+    const primaryAction = otherDraftNames.length ? 'review-drafts' : hasDraft ? 'apply-and-save' : 'save';
+    const primaryLabel = otherDraftNames.length ? '返回查看草稿' : hasDraft ? '应用草稿并保存后继续' : '保存并继续';
+    const discardLabel = hasDraft ? '放弃草稿与修改，继续' : '不保存，继续';
+
+    dialog.innerHTML = `
+      <div class="confirm-dialog">
+        <div class="confirm-header dangerous">
+          <strong>${escapeDialogHtml(title)}</strong>
+        </div>
+        <div class="confirm-body">
+          ${details.map((line) => `<p>${escapeDialogHtml(line)}</p>`).join('')}
+        </div>
+        <div class="confirm-actions">
+          <button class="dialog-btn cancel-btn" data-choice="cancel">取消</button>
+          <button class="dialog-btn discard-btn" data-choice="discard">${escapeDialogHtml(discardLabel)}</button>
+          <button class="dialog-btn confirm-btn primary-btn" data-choice="${primaryAction}">${escapeDialogHtml(primaryLabel)}</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(dialog);
+
+    const cancelButton = dialog.querySelector('[data-choice="cancel"]');
+    const discardButton = dialog.querySelector('[data-choice="discard"]');
+    const primaryButton = dialog.querySelector(`[data-choice="${primaryAction}"]`);
+    let settled = false;
+
+    const cleanup = (choice) => {
+      if (settled) return;
+      settled = true;
+      document.removeEventListener('keydown', handleEscape);
+      dialog.style.opacity = '0';
+      setTimeout(() => dialog.remove(), 200);
+      resolve(choice);
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cleanup('cancel');
+      }
+    };
+
+    cancelButton?.addEventListener('click', () => cleanup('cancel'));
+    discardButton?.addEventListener('click', () => cleanup('discard'));
+    primaryButton?.addEventListener('click', () => cleanup(primaryAction));
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) cleanup('cancel');
+    });
+    document.addEventListener('keydown', handleEscape);
+
+    requestAnimationFrame(() => {
+      dialog.style.opacity = '1';
+      primaryButton?.focus?.();
     });
   });
 }
@@ -224,28 +317,28 @@ function showToast(toast) {
     error: '✗'
   };
 
-  const el = document.createElement('div');
-  el.className = `toast-enhanced toast-${type}`;
-  el.innerHTML = `
+  const element = document.createElement('div');
+  element.className = `toast-enhanced toast-${type}`;
+  element.innerHTML = `
     <span class="toast-icon">${icons[type] || icons.info}</span>
-    <span class="toast-message">${escHtml(message)}</span>
+    <span class="toast-message">${escapeDialogHtml(message)}</span>
   `;
 
-  document.body.appendChild(el);
-  currentToast = el;
+  document.body.appendChild(element);
+  currentToast = element;
 
   // 渐入
   requestAnimationFrame(() => {
-    el.style.opacity = '1';
-    el.style.transform = 'translateY(0)';
+    element.style.opacity = '1';
+    element.style.transform = 'translateY(0)';
   });
 
   // 自动移除
   setTimeout(() => {
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(-10px)';
+    element.style.opacity = '0';
+    element.style.transform = 'translateY(-10px)';
     setTimeout(() => {
-      el.remove();
+      element.remove();
       currentToast = null;
 
       // 显示队列中的下一个
@@ -326,12 +419,12 @@ function showShortcutsPanel() {
   shortcutsPanel = panel;
 
   panel.querySelector('.shortcuts-close').addEventListener('click', hideShortcutsPanel);
-  panel.addEventListener('click', (e) => {
-    if (e.target === panel) hideShortcutsPanel();
+  panel.addEventListener('click', (event) => {
+    if (event.target === panel) hideShortcutsPanel();
   });
 
   requestAnimationFrame(() => {
-    panel.style.opacity = '1';
+    if (panel === shortcutsPanel) panel.style.opacity = '1';
   });
 }
 
@@ -339,13 +432,8 @@ function showShortcutsPanel() {
  * 隐藏快捷键帮助面板
  */
 function hideShortcutsPanel() {
-  if (shortcutsPanel) {
-    shortcutsPanel.style.opacity = '0';
-    setTimeout(() => {
-      shortcutsPanel?.remove();
-      shortcutsPanel = null;
-    }, 200);
-  }
+  fadeOutOverlay(shortcutsPanel);
+  shortcutsPanel = null;
 }
 
 // -------------------- 进度条 --------------------
@@ -363,7 +451,7 @@ function showProgress(message = '处理中...') {
   bar.className = 'progress-overlay';
   bar.innerHTML = `
     <div class="progress-container">
-      <div class="progress-message">${escHtml(message)}</div>
+      <div class="progress-message">${escapeDialogHtml(message)}</div>
       <div class="progress-bar">
         <div class="progress-fill"></div>
       </div>
@@ -375,7 +463,7 @@ function showProgress(message = '处理中...') {
   progressBar = bar;
 
   requestAnimationFrame(() => {
-    bar.style.opacity = '1';
+    if (bar === progressBar) bar.style.opacity = '1';
   });
 }
 
@@ -389,24 +477,19 @@ function updateProgress(percent, message = null) {
 
   const fill = progressBar.querySelector('.progress-fill');
   const percentText = progressBar.querySelector('.progress-percent');
-  const messageEl = progressBar.querySelector('.progress-message');
+  const messageElement = progressBar.querySelector('.progress-message');
 
   if (fill) fill.style.width = `${Math.min(100, Math.max(0, percent))}%`;
   if (percentText) percentText.textContent = `${Math.round(percent)}%`;
-  if (message && messageEl) messageEl.textContent = message;
+  if (message && messageElement) messageElement.textContent = message;
 }
 
 /**
  * 隐藏进度条
  */
 function hideProgress() {
-  if (progressBar) {
-    progressBar.style.opacity = '0';
-    setTimeout(() => {
-      progressBar?.remove();
-      progressBar = null;
-    }, 200);
-  }
+  fadeOutOverlay(progressBar);
+  progressBar = null;
 }
 
 // -------------------- 批量操作确认 --------------------
@@ -447,6 +530,7 @@ if (typeof window !== 'undefined') {
     hideLoading,
     withLoading,
     showConfirmDialog,
+    showProjectSwitchDialog,
     toastEnhanced,
     showShortcutsPanel,
     hideShortcutsPanel,

@@ -5,98 +5,122 @@
 (function () {
   "use strict";
   const TOKEN_KEY = "cf_admin_token";
-  const API = "/api/projects";
+  const PROJECTS_API_PATH = "/api/projects";
 
-  const $ = (sel) => document.querySelector(sel);
   const getToken = () => sessionStorage.getItem(TOKEN_KEY) || "";
-  const setToken = (v) => (v ? sessionStorage.setItem(TOKEN_KEY, v) : sessionStorage.removeItem(TOKEN_KEY));
+  const setToken = (value) => (value ? sessionStorage.setItem(TOKEN_KEY, value) : sessionStorage.removeItem(TOKEN_KEY));
   const escapeHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  async function apiCall(method, path, body, retried = false) {
-    const opt = { method, headers: {} };
+  async function requestProjects(method, path, body, retried = false) {
+    const requestOptions = { method, headers: {} };
     const token = getToken();
-    if (token) opt.headers["Authorization"] = "Bearer " + token;
-    if (body !== undefined) { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
-    let res;
-    try { res = await fetch(path, opt); }
-    catch (e) { throw new Error("无法连接云端 API：" + e.message); }
-    if (res.status === 401) {
+    if (token) requestOptions.headers["Authorization"] = "Bearer " + token;
+    if (body !== undefined) { requestOptions.headers["Content-Type"] = "application/json"; requestOptions.body = JSON.stringify(body); }
+    let response;
+    try { response = await fetch(path, requestOptions); }
+    catch (error) { throw new Error("无法连接云端 API：" + error.message); }
+    if (response.status === 401) {
       setToken("");
       if (retried) throw new Error("令牌无效");
-      const t = prompt("此部署启用了管理员令牌 (ADMIN_TOKEN)，请输入：");
-      if (!t) throw new Error("未授权");
-      setToken(t.trim());
-      return apiCall(method, path, body, true);
+      const enteredToken = prompt("此部署启用了管理员令牌 (ADMIN_TOKEN)，请输入：");
+      if (!enteredToken) throw new Error("未授权");
+      setToken(enteredToken.trim());
+      return requestProjects(method, path, body, true);
     }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || ("HTTP " + response.status));
     return data;
   }
 
   // 读取当前快照（深拷贝），采用 app.js 的 serialize
-  function snapshotData() {
+  function createCloudSnapshot() {
     // 若鉴权后重试，仍保存点击时的内容，而不是此后编辑过的实时对象。
     if (typeof serialize === "function") return structuredClone(serialize());
     if (typeof window.serialize === "function") return structuredClone(window.serialize());
     throw new Error("serialize 不可用，请确保 app.js 已加载");
   }
 
-  function projectId() {
-    const st = (typeof state !== "undefined") ? state : window.state;
-    const p = st && st.project ? st.project : { name: "Untitled" };
-    const name = p.name || "Untitled";
+  function getProjectIdentity() {
+    const appState = (typeof state !== "undefined") ? state : window.state;
+    const project = appState?.project || {};
+    const name = project.name || "Untitled";
     // 与 worker 的 ID_PATTERN 保持一致：/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
-    let id = String(p.id || ("ensp-" + name.toLowerCase())).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 128);
+    let id = String(project.id || ("ensp-" + name.toLowerCase())).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 128);
     if (!id) id = "ensp-project";
     return { id, name };
   }
 
-  async function saveToCloud() {
+  async function saveCloudProject() {
     setBusy(true);
     try {
-      const { id, name } = projectId();
-      const data = snapshotData();
-      const r = await apiCall("POST", API, { id, name, data });
+      const { id, name } = getProjectIdentity();
+      const { appStore, lifecycleManager } = window.EnspLab || {};
+      const stamp = appStore?.captureEdit?.();
+      const savedProbe = lifecycleManager?.editProbe?.();
+      const data = createCloudSnapshot();
+      const cloudResult = await requestProjects("POST", PROJECTS_API_PATH, { id, name, data });
       if (typeof toast === "function") toast(`已保存到云端：${name}`);
-      refreshList();
-      return r;
-    } catch (e) { toast("云端保存失败：" + e.message); }
+      // 回执仅确认发起时的那次编辑；即便同一 ID 重新打开也不能覆盖新的保存基线。
+      if ((!stamp || appStore.isEditCurrent(stamp)) && savedProbe === lifecycleManager?.editProbe?.()) {
+        lifecycleManager?.markSavedToHistory?.(savedProbe);
+      }
+      refreshCloudProjects();
+      return cloudResult;
+    } catch (error) { toast("云端保存失败：" + error.message); }
     finally { setBusy(false); }
   }
 
-  async function listCloud() {
-    return (await apiCall("GET", API)).projects || [];
+  async function listCloudProjects() {
+    return (await requestProjects("GET", PROJECTS_API_PATH)).projects || [];
   }
 
-  async function loadFromCloud(id) {
+  async function loadCloudProject(id) {
     setBusy(true);
+    const loadGuard = window.EnspLab?.appStore?.createLoadGuard?.() || null;
     try {
-      const r = await apiCall("GET", API + "/" + encodeURIComponent(id));
-      if (!r || !r.data) throw new Error("云端项目为空");
+      const cloudResult = await requestProjects("GET", PROJECTS_API_PATH + "/" + encodeURIComponent(id));
+      if (!cloudResult || !cloudResult.data) throw new Error("云端项目为空");
+      if (loadGuard && !window.EnspLab?.appStore?.isLoadGuardValid?.(loadGuard)) return;
       // 旧版快照可能缺失项目 ID 或与云端键不一致，重新保存应始终写回选中的项目。
-      const data = { ...r.data, project: { ...r.data.project, id } };
-      if (typeof hydrate === "function") hydrate(data);
-      else if (typeof window.hydrate === "function") window.hydrate(data);
-      else throw new Error("hydrate 不可用");
+      const data = { ...cloudResult.data, project: { ...cloudResult.data.project, id } };
+      const prepare = typeof prepareProjectCandidate === "function" ? prepareProjectCandidate : window.prepareProjectCandidate;
+      const candidate = typeof prepare === "function" ? prepare(data) : null;
+      if (typeof window.requestProjectSwitch === "function") {
+        const switched = await window.requestProjectSwitch((effectiveGuard) => {
+          const activeGuard = effectiveGuard || loadGuard;
+          if (activeGuard && !window.EnspLab?.appStore?.isLoadGuardValid?.(activeGuard)) return false;
+          if (candidate && typeof commitProjectCandidate === "function") {
+            return commitProjectCandidate(candidate, { loadGuard: activeGuard, savedToHistory: true });
+          }
+          if (typeof hydrate === "function") return hydrate(data, { loadGuard: activeGuard, savedToHistory: true });
+          if (typeof window.hydrate === "function") return window.hydrate(data, { loadGuard: activeGuard, savedToHistory: true });
+          throw new Error("hydrate 不可用");
+        }, { actionLabel: "加载云端项目", loadGuard });
+        if (!switched) return;
+      } else {
+        if (typeof hydrate === "function") hydrate(data, { loadGuard, savedToHistory: true });
+        else if (typeof window.hydrate === "function") window.hydrate(data, { loadGuard, savedToHistory: true });
+        else throw new Error("hydrate 不可用");
+      }
       closePanel();
-      if (typeof toast === "function") toast(`已从云端加载：${r.name || id}`);
-    } catch (e) { toast("云端加载失败：" + e.message); }
+      if (typeof toast === "function") toast(`已从云端加载：${cloudResult.name || id}`);
+    } catch (error) { toast("云端加载失败：" + error.message); }
     finally { setBusy(false); }
   }
 
-  async function deleteCloud(id) {
+  async function deleteCloudProject(id) {
     if (!confirm("确定删除这个云端项目？")) return;
     setBusy(true);
     try {
-      await apiCall("DELETE", API + "/" + encodeURIComponent(id));
+      await requestProjects("DELETE", PROJECTS_API_PATH + "/" + encodeURIComponent(id));
       if (typeof toast === "function") toast("已删除云端项目");
-      refreshList();
-    } catch (e) { toast("删除失败：" + e.message); }
+      refreshCloudProjects();
+    } catch (error) { toast("删除失败：" + error.message); }
     finally { setBusy(false); }
   }
 
   // ---------- UI ----------
-  function ensureUI() {
+  function ensureCloudPanel() {
     if (document.getElementById("cfFab")) return;
     const style = document.createElement("style");
     style.textContent = `
@@ -122,12 +146,12 @@
 `;
     document.head.appendChild(style);
 
-    const fab = document.createElement("button");
-    fab.id = "cfFab";
-    fab.title = "云端项目";
-    fab.textContent = "☁";
-    fab.addEventListener("click", togglePanel);
-    document.body.appendChild(fab);
+    const panelButton = document.createElement("button");
+    panelButton.id = "cfFab";
+    panelButton.title = "云端项目";
+    panelButton.textContent = "☁";
+    panelButton.addEventListener("click", togglePanel);
+    document.body.appendChild(panelButton);
 
     const panel = document.createElement("div");
     panel.id = "cfPanel";
@@ -141,49 +165,49 @@
     document.body.appendChild(panel);
 
     document.getElementById("cfClose").addEventListener("click", closePanel);
-    document.getElementById("cfSaveBtn").addEventListener("click", saveToCloud);
-    document.getElementById("cfRefreshBtn").addEventListener("click", refreshList);
+    document.getElementById("cfSaveBtn").addEventListener("click", saveCloudProject);
+    document.getElementById("cfRefreshBtn").addEventListener("click", refreshCloudProjects);
   }
 
-  function openPanel() { ensureUI(); document.getElementById("cfPanel").classList.add("open"); refreshList(); }
-  function closePanel() { const p = document.getElementById("cfPanel"); if (p) p.classList.remove("open"); }
-  function togglePanel() { const p = document.getElementById("cfPanel"); if (p && p.classList.contains("open")) closePanel(); else openPanel(); }
+  function openPanel() { ensureCloudPanel(); document.getElementById("cfPanel").classList.add("open"); refreshCloudProjects(); }
+  function closePanel() { const panel = document.getElementById("cfPanel"); if (panel) panel.classList.remove("open"); }
+  function togglePanel() { const panel = document.getElementById("cfPanel"); if (panel && panel.classList.contains("open")) closePanel(); else openPanel(); }
 
-  function setBusy(b) {
+  function setBusy(busy) {
     // 只切换 class/disabled，不改 id，否则下次就再也找不到按钮
-    const fab = document.getElementById("cfFab");
-    if (!fab) return;
-    fab.classList.toggle("cf-busy", b);
-    fab.disabled = b;
+    const panelButton = document.getElementById("cfFab");
+    if (!panelButton) return;
+    panelButton.classList.toggle("cf-busy", busy);
+    panelButton.disabled = busy;
   }
 
-  async function refreshList() {
-    const ul = document.getElementById("cfList");
-    if (!ul) return;
-    ul.innerHTML = `<li class="cf-empty">加载中…</li>`;
+  async function refreshCloudProjects() {
+    const projectList = document.getElementById("cfList");
+    if (!projectList) return;
+    projectList.innerHTML = `<li class="cf-empty">加载中…</li>`;
     try {
-      const items = await listCloud();
-      if (!items.length) { ul.innerHTML = `<li class="cf-empty">云端暂无项目</li>`; return; }
-      ul.innerHTML = items.map((it) => `
+      const items = await listCloudProjects();
+      if (!items.length) { projectList.innerHTML = `<li class="cf-empty">云端暂无项目</li>`; return; }
+      projectList.innerHTML = items.map((project) => `
         <li>
           <div class="cf-meta">
-            <span class="cf-name" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</span>
-            <span class="cf-date">${escapeHtml(it.updatedAt ? new Date(it.updatedAt).toLocaleString() : "")}</span>
+            <span class="cf-name" title="${escapeHtml(project.name)}">${escapeHtml(project.name)}</span>
+            <span class="cf-date">${escapeHtml(project.updatedAt ? new Date(project.updatedAt).toLocaleString() : "")}</span>
           </div>
           <div class="cf-ops">
-            <button data-act="load" data-id="${escapeHtml(it.id)}" title="加载">↧</button>
-            <button data-act="del" data-id="${escapeHtml(it.id)}" title="删除">×</button>
+            <button data-act="load" data-id="${escapeHtml(project.id)}" title="加载">↧</button>
+            <button data-act="del" data-id="${escapeHtml(project.id)}" title="删除">×</button>
           </div>
         </li>`).join("");
-      ul.querySelectorAll("button[data-act]").forEach((btn) => {
-        const act = btn.getAttribute("data-act");
-        const id = btn.getAttribute("data-id");
-        btn.addEventListener("click", () => (act === "load" ? loadFromCloud(id) : deleteCloud(id)));
+      projectList.querySelectorAll("button[data-act]").forEach((button) => {
+        const action = button.getAttribute("data-act");
+        const id = button.getAttribute("data-id");
+        button.addEventListener("click", () => (action === "load" ? loadCloudProject(id) : deleteCloudProject(id)));
       });
-    } catch (e) { ul.innerHTML = `<li class="cf-empty">${escapeHtml(e.message)}</li>`; }
+    } catch (error) { projectList.innerHTML = `<li class="cf-empty">${escapeHtml(error.message)}</li>`; }
   }
 
-  function init() { ensureUI(); }
+  function init() { ensureCloudPanel(); }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();

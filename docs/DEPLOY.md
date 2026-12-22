@@ -39,7 +39,10 @@ app.js
 app-improvements.js
 command-autocomplete.js
 sample-topology.txt
+src/                    # 完整目录及子目录，保留相对路径和文件名
 ```
+
+v1.2.0 不能只替换主脚本。更新或回退必须成套切换 HTML、`src/`、顶层脚本和样式，避免入口和缓存中的模块版本混用。静态站点不需要上传报告、测试、个人存档或本地 Worker 配置。测试环境建议使用独立来源和独立 KV。
 
 - **GitHub Pages**：仓库 Settings → Pages → Source 选分支根目录。
 - **Nginx / Apache**：把上述文件放到站点目录即可；`sample-topology.txt` 等静态资源无需额外配置。
@@ -120,7 +123,7 @@ npm run dev          # 访问 http://localhost:8787
 npm run deploy
 ```
 
-`predev` / `predeploy` 会先执行 `scripts/sync-public.mjs`，把根目录的前端文件同步到 `cf_ver/public/`，无需手动复制。
+`predev` / `predeploy` 会先执行 `scripts/sync-public.mjs`，把根目录的前端和 `src/` 同步到 `cf_ver/public/`。两个入口的共享脚本顺序必须一致；按上文启用的 `cf-sync.js` 只能最后加载。同步不覆盖专属入口与面板，发现多余模块会停止而非删除。发布前在仓库根目录执行 `npm --prefix cf_ver test`，并按[验收说明](./RELEASE-v1.2.0.md)复核升级与回退。直接读取已提交资源的一键部署不会替你执行同步。
 
 ### 2.3 自定义域名
 

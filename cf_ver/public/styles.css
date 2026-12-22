@@ -59,13 +59,14 @@ button:active {
 
 .app-shell {
   display: grid;
-  grid-template-rows: 58px minmax(0, 1fr) var(--console-height);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height, 58px) minmax(0, 1fr) var(--console-height);
   height: 100vh;
-  min-width: 1060px;
+  min-width: 800px;
 }
 
 .app-shell.bottom-collapsed {
-  grid-template-rows: 58px minmax(0, 1fr) 38px;
+  grid-template-rows: var(--topbar-height, 58px) minmax(0, 1fr) 38px;
 }
 
 .app-shell.bottom-collapsed .console-grid {
@@ -87,7 +88,7 @@ button:active {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-width: min-content;
+  min-width: 0;
 }
 
 .brand-mark {
@@ -106,6 +107,7 @@ button:active {
   display: grid;
   gap: 3px;
   max-width: 300px;
+  min-width: 0;
   white-space: nowrap;
 }
 
@@ -124,6 +126,9 @@ button:active {
 }
 
 .brand .repo-link {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   justify-self: start;
   color: #bbf7d0;
   font-size: 11px;
@@ -142,7 +147,13 @@ button:active {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  flex: 1;
+  flex: 1 0 auto;
+}
+
+.toolbar > button,
+.autosave-badge {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .tool,
@@ -486,12 +497,14 @@ button:active {
 
 .canvas-region {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 44px 1fr;
   min-width: 0;
   min-height: 0;
 }
 
 .canvas-head {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -501,6 +514,9 @@ button:active {
 }
 
 .crumbs {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -509,6 +525,8 @@ button:active {
 }
 
 .crumbs strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ink);
 }
 
@@ -1275,6 +1293,8 @@ body.panel-resizing {
 .config-actions {
   display: grid;
   align-content: start;
+  min-height: 0;
+  overflow-y: auto;
   gap: 8px;
   padding: 12px;
   border-left: 1px solid rgba(255, 255, 255, 0.08);
@@ -1406,9 +1426,10 @@ th {
   position: fixed;
   z-index: 70;
   display: grid;
-  grid-template-rows: 38px 36px 1fr;
-  width: 520px;
-  min-height: 360px;
+  grid-template-rows: 38px 36px minmax(0, 1fr);
+  width: min(520px, 100vw);
+  min-height: min(360px, 100vh);
+  max-height: calc(100vh - var(--window-top, 0px));
   border: 1px solid #b8c4d3;
   border-radius: 8px;
   overflow: hidden;
@@ -1700,12 +1721,76 @@ body.window-dragging {
   }
 }
 
-@media (max-width: 1180px) {
-  .app-shell {
-    min-width: 960px;
-  }
+/* 工具栏的最小内容宽度不能撑大整页，否则右侧属性栏被裁掉。 */
+@media (max-width: 1600px) {
+  .topbar { gap: 10px; padding: 0 12px; }
+  .toolbar { gap: 5px; }
+  .toolbar .action { min-width: 52px; padding: 0 9px; font-size: 14px; }
+  .sim-state { min-width: 150px; gap: 8px; font-size: 14px; }
+  .brand-mark { flex-shrink: 0; }
+}
 
-  .workspace {
-    grid-template-columns: 250px 1fr 286px;
+@media (max-width: 1280px) {
+  .app-shell { --topbar-height: 94px; }
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 44px 44px;
+    gap: 0 10px;
   }
+  .brand > div { max-width: 100%; }
+  .toolbar { grid-area: 2 / 1 / 3 / -1; gap: clamp(4px, 0.8vw, 10px); }
+  .sim-state { grid-area: 1 / 2; }
+}
+
+@media (max-width: 1180px) {
+  .workspace { grid-template-columns: 250px minmax(0, 1fr) 286px; }
+}
+
+@media (max-width: 940px) {
+  .topbar { padding: 0 8px; }
+  .toolbar { gap: 4px; }
+  .toolbar .action { min-width: 44px; padding: 0 6px; }
+  .toolbar .tool:not(.link-tool-strong) { width: 32px; }
+  .autosave-badge { min-width: 84px; padding-inline: 6px; }
+  .workspace { grid-template-columns: 218px minmax(0, 1fr) 256px; }
+  .canvas-head { padding: 0 6px; }
+}
+
+@media (max-width: 799px) {
+  body { overflow: auto; }
+}
+
+.corrupt-backup-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: #fff7ed;
+  border-bottom: 1px solid #fdba74;
+  color: #9a3412;
+  font-size: 13px;
+}
+
+.corrupt-backup-banner .corrupt-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.corrupt-backup-banner button {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #fb923c;
+  background: #ffffff;
+  color: #9a3412;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.corrupt-backup-banner button.primary-btn {
+  background: #ea580c;
+  border-color: #ea580c;
+  color: #ffffff;
 }

@@ -31,3 +31,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# 本地访客统计与内部分析流程
+/reports/ensp-web-lab_*.xlsx
+/reports/visitor-analysis-sop.*

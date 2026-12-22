@@ -113,6 +113,20 @@ test('去程、非对称回程及共用接入链路全丢包时，探测、服�
   }
 });
 
+test('QA28 | 非对称回程全丢：保留损失点之前的 ACL，后续拒绝不应盖过丢包，服务亦不误计', () => {
+  const { lab, client, server, left, right, reverse, run } = setup();
+  lab.cli(right, 'sys', 'acl 3100', 'rule 5 permit ip', 'quit', 'int g0/0/2', 'traffic-filter outbound acl 3100');
+  lab.cli(left, 'sys', 'acl 3101', 'rule 5 deny ip', 'quit', 'int g0/0/2', 'traffic-filter inbound acl 3101');
+  const counts = () => [right.acls[3100].rules[0].matches, left.acls[3101].rules[0].matches];
+  reverse.loss = 100;
+  assert.match(lab.runPing(client.id, server.id).reason, /返回路径.*100%/);
+  assert.match(run('nslookup web.lab'), /timed out/);
+  assert.deepEqual(counts(), [2, 0]);
+  reverse.loss = 0;
+  assert.match(lab.runPing(client.id, server.id).reason, /返回路径.*ACL 3101/);
+  assert.deepEqual(counts(), [3, 1]);
+});
+
 test('无损、部分丢包及多段近全丢均可重复；PC 四探测、VRP 五探测、Tracert 每跳三探测', () => {
   const { lab, client, left, right, server, forward, reverse, shared, checkServices } = setup();
   for (const [outLoss, backLoss, sharedLoss, expected] of [[0, 0, 0, 4], [50, 0, 0, 2], [0, 50, 0, 2], [0, 0, 50, 2], [96, 0, 96, 1]]) {

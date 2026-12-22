@@ -1,11 +1,11 @@
 <div align="center">
-  
+
 <img src="docs/banner.png" alt="eNSP Web Lab" width="500" />
 
 # eNSP Web Lab
 
 <p>
-  <a href="docs/RELEASE-v1.1.2.md"><img src="https://img.shields.io/badge/Version-v1.1.2-0ea5e9?style=flat-square" alt="Version" /></a>
+  <a href="docs/RELEASE-v1.2.0-RC1.md"><img src="https://img.shields.io/badge/Version-v1.2.0%20RC1-0ea5e9?style=flat-square" alt="Version" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-PolyForm--NC--1.0.0-f97316?style=flat-square" alt="License" /></a>
   <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/stargazers"><img src="https://img.shields.io/github/stars/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=github&label=Stars&color=2563eb" alt="GitHub Stars" /></a>
   <a href="https://github.com/KingRaindrop/ENSP-WEB-LAB/network/members"><img src="https://img.shields.io/github/forks/KingRaindrop/ENSP-WEB-LAB?style=flat-square&logo=github&label=Forks&color=6366f1" alt="GitHub Forks" /></a>
@@ -20,10 +20,9 @@
 
 **纯前端的 eNSP 风格网络实验平台**。不装 VirtualBox、不跑 QEMU，打开浏览器就能拖设备搭拓扑、敲 VRP 命令、做 VLAN / Hybrid / MAC-VLAN / RIP / OSPF / ACL 路由交换实验，跑 Ping / Tracert / HTTP / FTP / DNS 验证，还能导入导出 JSON 与 eNSP 工程。
 
-本项目旨在提供线上模拟方案尽可能解决eNSP无法在最新系统上运行的问题(指的是无法安装，各种报错等等痛点)
-，本方案导出的文件支持直接导入到eNSP(实验性功能)
+本项目为无法运行桌面 eNSP 的环境提供教学模拟。支持 eNSP 风格的工程交换；官方软件、设备镜像和特殊配置的兼容性需分别验证。保留实验请优先下载原生 JSON。
 
-当前版本 **v1.1.2**（2026-12-15）
+当前源码 **[v1.2.0 RC1](docs/RELEASE-v1.2.0-RC1.md)**（2026-12-22）。已冻结 r22 功能。可[在线试用](https://ensp.closeai.wtf/)或下载此版本后双击 `index.html`。重要实验请保留原生 JSON 备份。验收文档保留发布前的测试记录。
 
 ---
 
@@ -54,7 +53,7 @@
 
 | 方式 | 适用场景 | 文档 |
 |---|---|---|
-| **纯静态托管** | 教学演示、内网部署、GitHub Pages / 任意 CDN | 直接部署仓库根目录（`index.html` + `app.js` + 样式），无后端 |
+| **纯静态托管** | 教学演示、内网部署、GitHub Pages / 任意 CDN | 按[静态文件清单](docs/DEPLOY.md#12-静态托管平台)拷贝入口、脚本、样式及完整 `src/`，无后端 |
 | **Cloudflare Worker（自部署可选云端项目）** | 线上托管；自部署可按需启用 KV 云端项目同步 | `cf_ver/`，静态资源 + 可选 `cf-sync.js` / KV 存储 + `ADMIN_TOKEN` 鉴权 |
 
 **本地先跑起来（30 秒）：**
@@ -71,7 +70,14 @@ python -m http.server 8000     # 或直接双击 index.html
 
 ---
 
-## 🆕 本次更新 · v1.1.2
+## 🆕 本次更新 · v1.2.0 RC1
+
+- **保护实验**：切换前区分自动保存、历史项目和配置草稿；保存未完成时不切走。损坏的存档或历史列表保留原文，支持取回。过期确认不会误删新项目的设备。
+- **修正实验结果**：底部与弹窗共用 VRP 执行器，修正 STP、ACL、VTY 等错误参数写入；阻断无线口误接铜缆的业务，支持带末尾点的 DNS 域名。复制和右键克隆都重新分配 MAC。
+- **分层与兼容**：工作区、设备、拓扑、模板、仿真引擎、存储和界面分离。保留原生 v2 工程、原存储键、直接双击和 CF 静态入口；无需安装运行依赖。
+- **验证**：在仓库根目录执行 `npm --prefix cf_ver test`。旧版互读与 Chrome/Edge 浏览器操作需单独执行，详见 [RC1 验收和回退说明](docs/RELEASE-v1.2.0-RC1.md)。
+
+## 上一版本 · v1.1.2
 
 - **协议与转发增强**：新增 Hybrid 端口（`port hybrid pvid / untagged / tagged vlan`）、`mac-vlan`、RIP 配置视图（`[R1-rip-1]`、`version 1|2`、`undo summary`、主类 `network`、`silent-interface` 与 15 跳距离矢量学习）、`tracert` 逐跳追踪；二层寻路升级为带 `(nodeId, VLAN, tagged)` 状态的帧转发 BFS，同交换机不同 Access VLAN 严格隔离。
 - **核心实验修复**：修复 Vlanif/单臂子接口 ACL 不生效、Trunk/Hybrid `all` 撤销单 VLAN 无效、管理 VLANIF 切断二层透传、静态主路失效不切 RIP 备路、RIP/OSPF 末端物理断链不撤回、静态路由 `preference 1–255`、OSPF 区域/通配符/代价与邻接判定、双网卡 DNS 与 100% 丢包服务/Tracert 一致性、双 CLI 只读查询污染接口表及配置重读丢字段。
@@ -139,7 +145,9 @@ python -m http.server 8000     # 或直接双击 index.html
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 部署指南：静态托管、Cloudflare Worker、KV、令牌、验证与回滚 |
 | [docs/USAGE.md](docs/USAGE.md) | 使用手册：拓扑、导入导出、终端命令、ACL、快捷键、仿真逻辑 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 更新日志（含已知遗留） |
-| [docs/RELEASE-v1.1.2.md](docs/RELEASE-v1.1.2.md) | 当前版本（v1.1.2）变更、验证与升级说明 |
+| [docs/NAMING.md](docs/NAMING.md) | 变量和接口命名、读写语义、历史别名与自动检查 |
+| [docs/RELEASE-v1.2.0.md](docs/RELEASE-v1.2.0.md) | 工作区架构、八类缺陷、离线回归与升级边界 |
+| [docs/RELEASE-v1.1.2.md](docs/RELEASE-v1.1.2.md) | 历史基线（v1.1.2）变更、验证与升级说明 |
 | [docs/RELEASE-v1.1.1.md](docs/RELEASE-v1.1.1.md) | 上一版本（v1.1.1）变更与升级说明 |
 | [reports/network-fix-report.md](reports/network-fix-report.md) | v1.1.2 修复验证报告、兼容性边界与后续待办 |
 | [reports/network-audit.md](reports/network-audit.md) | 修复前网络实验复测基线报告（留存对照） |
@@ -176,11 +184,19 @@ python -m http.server 8000     # 或直接双击 index.html
 .
 ├── index.html                    页面结构（含 CSP）
 ├── styles.css / styles-improvements.css
-├── app.js                        核心逻辑：拓扑、CLI、导入导出、持久化、协议仿真
+├── app.js                        启动、界面绑定、旧入口兼容与依赖组装
+├── src/                          两种入口共用的 28 个模块，离线运行须保留完整目录
+│   ├── core/ · application/       基础工具、状态和工作区
+│   ├── project/                   存档、历史、快照与恢复
+│   ├── topology/ · interaction/   设备、链路和画布操作
+│   ├── cli/ · config/             命令注册、执行与配置
+│   ├── engine/ · services/        网络仿真、诊断与服务
+│   └── io/ · ui/                  工程导入导出与界面
 ├── app-improvements.js           增强包：Toast / 对话框 / Loading / 快捷键面板
 ├── command-autocomplete.js       VRP 命令自动补全
 ├── sample-topology.txt           文本拓扑导入示例
-├── tests/                        Node.js 离线回归测试（regression / scenarios / fixes）
+├── examples/                     五份实验 JSON，含多区域选路、故障切换和 DHCP
+├── tests/                        Node.js 回归、版本对照、浏览器验收与打包
 ├── reports/                      网络复测基线、严格诊断脚本与修复验证报告
 ├── wrangler.jsonc                一键部署（Deploy to Cloudflare）用的配置
 ├── .dev.vars.example             密钥模板（真实 .dev.vars 不入库）
@@ -188,13 +204,15 @@ python -m http.server 8000     # 或直接双击 index.html
 ├── NOTICE                        版权声明、Required Notice 与 TDM / 反 Anthropic 抓取权利保留
 ├── docs/                         文档（索引：docs/README.md）
 │   ├── DEPLOY.md · USAGE.md      部署指南 · 使用手册
-│   ├── CHANGELOG.md · RELEASE-v1.1.2.md · RELEASE-v1.1.1.md · BUG.md
+│   ├── CHANGELOG.md · RELEASE-v1.2.0-RC1.md · BUG-REGISTRY.md
 │   ├── enhancements/             增强包实现与集成文档
 │   └── archive/                  v1.0.0 过程性报告归档
 └── cf_ver/                       Cloudflare Worker 云端版（可选）
     ├── src/worker.js             /api/projects 走 KV，其余走静态资源
-    ├── public/                   前端资源（由 sync-public.mjs 同步生成）
-    ├── scripts/sync-public.mjs   根目录 → public 的同步脚本
+    ├── public/                   Worker 静态资源，保留独立 index.html 和 cf-sync.js
+    ├── scripts/sync-public.mjs   从根目录同步 34 份共享资源
+    ├── scripts/check-names.mjs   命名与依赖检查
+    ├── package.json              校验、预览与部署命令
     └── wrangler.toml.example     本地部署配置模板（真实 wrangler.toml 不入库）
 ```
 

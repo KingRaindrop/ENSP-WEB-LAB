@@ -15,7 +15,8 @@ cf_ver/
     worker.js          # Worker 入口：/api/projects* 走 KV，其余走静态资源 + 安全响应头
   public/              # 静态资源（由 scripts/sync-public.mjs 生成，勿直接修改）
     index.html         # 公开 CF 版默认未引入 cf-sync.js（自部署可按需引入）
-    app.js             # 现有核心逻辑（与根目录一致）
+    app.js             # 入口和兼容层（与根目录一致）
+    src/               # 工作区、设备、网络仿真、命令、IO 和界面等必需模块
     app-improvements.js
     command-autocomplete.js
     styles.css
@@ -27,7 +28,7 @@ cf_ver/
 > `wrangler.toml` **不纳入版本库**（含自定义域名与 KV 命名空间 ID）。
 > 首次部署请执行 `cp wrangler.toml.example wrangler.toml` 再按下方步骤填写。
 
-> `public/` 下的 `app.js`、`app-improvements.js`、`command-autocomplete.js`、`styles*.css`、`sample-topology.txt`
+> `public/` 下的 `src/`、`app.js`、`app-improvements.js`、`command-autocomplete.js`、`styles*.css`、`sample-topology.txt`
 > 都是根目录文件的副本，每次 `npm run dev` / `npm run deploy` 会先自动同步（`predev` / `predeploy`），
 > 手动同步可执行 `npm run sync`。只有 `index.html` 与 `cf-sync.js` 是本目录独有的。
 
@@ -122,7 +123,7 @@ Worker 对所有静态资源统一下发：
 
 ## 注意事项
 
-- 静态资源由 `[assets]` 提供服务，`app.js`(约 277KB) 不会被内联进 Worker，构建快、保持原结构。
+- 静态资源由 `[assets]` 提供服务，`app.js` 和 `src/` 模块随静态资源交付。两个页面共用 34 份同步文件，CF 入口和 `cf-sync.js` 单独维护。
 - KV 单值上限 25MB，一般拓扑远小于此；超大项目建议仍用导出 JSON 备份。
 - `wrangler.toml` 未启用鉴权时 `/api/*` 返回 503（fail-closed），公开部署前必须设置 `ADMIN_TOKEN`。
 - 顶栏链接在新标签页打开 [GitHub 仓库](https://github.com/KingRaindrop/ENSP-WEB-LAB)，不再调用公网 IP 检测服务。页面的 `connect-src` 仅允许同源请求。

@@ -1,0 +1,25 @@
+// 同一组命令输入供独立执行与逐视图断言使用。这里不执行命令。
+export const scenarios=[
+  ['help','clear','save','system-view','quit','system-view','return','ping 192.168.1.10','tracert 192.168.1.10'],
+  ['system-view','sysname Router15','vlan 10','mac-vlan mac-address 5489-9801-0001',
+    'undo mac-vlan mac-address 5489-9801-0001','quit','undo vlan 10','vlan batch 20 30','undo vlan batch 20 30',
+    'ip route-static 172.16.0.0 16 10.0.0.2','undo ip route-static 172.16.0.0 16 10.0.0.2',
+    'stp enable','stp mode mstp','stp priority 4096','stp root primary','bpdu enable','wlan'],
+  ['system-view','ospf 1','area 0','network 192.168.1.0 0.0.0.255','quit','quit',
+    'rip 1','version 1','version 2','undo version','network 10.0.0.0','undo network 10.0.0.0',
+    'undo summary','summary','silent-interface GE0/0/0','undo silent-interface GE0/0/0','quit','undo rip 1'],
+  ['system-view','dhcp enable','ip pool Test','network 192.168.1.0 mask 24','gateway-list 192.168.1.1',
+    'dns-list 192.168.1.2','quit','aaa','local-user Alice privilege level 3','quit','user-interface vty 0 4','authentication-mode aaa'],
+  ['system-view','acl number 3000','rule 5 permit ip','rule permit tcp','rule deny udp','undo rule 5','quit',
+    'acl 3100','quit','undo acl 3100','nat address-group 1 203.0.113.2 203.0.113.8','interface GE0/0/2',
+    'traffic-filter inbound acl 3000','traffic-filter outbound acl 3000','undo traffic-filter inbound','undo traffic-filter outbound',
+    'nat outbound 3000 address-group 1','undo nat outbound 3000 address-group 1','quit','undo nat address-group 1','reset acl counter'],
+  ['system-view','interface GE0/0/2','ip address 10.1.1.1 24','undo ip address','shutdown','undo shutdown','description LAN',
+    'port link-type access','port default vlan 10','undo port default vlan','port link-type trunk','port trunk allow-pass vlan 10',
+    'port trunk pvid vlan 10','undo port trunk allow-pass vlan 10','port link-type hybrid','port hybrid pvid vlan 20',
+    'port hybrid untagged vlan 20','port hybrid tagged vlan 30','undo port hybrid vlan 30','mac-vlan enable','undo mac-vlan enable',
+    'undo port link-type','stp edged-port enable','port-security enable','eth-trunk 1','link-protocol ppp','ppp authentication-mode chap'],
+  ['system-view','dhcp enable','interface GE0/0/2','ip address 192.0.2.1 24','dhcp select global','undo dhcp select global',
+    'ospf enable 1 area 0','undo ospf enable','ospf cost 10','undo ospf cost','vrrp vrid 1 virtual-ip 192.0.2.254',
+    'quit','interface GE0/0/2.10','dot1q termination vid 10','arp broadcast enable','undo arp broadcast enable','undo dot1q termination vid']
+];

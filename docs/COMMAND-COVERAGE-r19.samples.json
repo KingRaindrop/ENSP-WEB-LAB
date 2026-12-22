@@ -1,0 +1,7974 @@
+{
+  "regularR18": {
+    "total": 123,
+    "handlers": 123,
+    "success": 123,
+    "rejected": 74,
+    "bothOutcomes": 74,
+    "bothSources": 123,
+    "bottom": 123,
+    "popup": 123,
+    "views": {
+      "user": {
+        "hit": 35,
+        "total": 35
+      },
+      "system": {
+        "hit": 37,
+        "total": 61
+      },
+      "interface": {
+        "hit": 56,
+        "total": 91
+      },
+      "vlan": {
+        "hit": 13,
+        "total": 55
+      },
+      "ospf": {
+        "hit": 6,
+        "total": 55
+      },
+      "ospf-area": {
+        "hit": 9,
+        "total": 55
+      },
+      "rip": {
+        "hit": 20,
+        "total": 62
+      },
+      "acl": {
+        "hit": 16,
+        "total": 57
+      },
+      "ip-pool": {
+        "hit": 9,
+        "total": 56
+      },
+      "aaa": {
+        "hit": 5,
+        "total": 54
+      },
+      "user-interface": {
+        "hit": 8,
+        "total": 54
+      }
+    },
+    "endpointCalls": {
+      "help": 448,
+      "clear": 728,
+      "ipconfig": 257,
+      "ipconfig /renew": 233,
+      "ipconfig /release": 270,
+      "ping": 530,
+      "tracert": 598,
+      "nslookup": 26,
+      "services": 194,
+      "http": 1506,
+      "ftp": 1144,
+      "arp -a": 194,
+      "route print": 336
+    },
+    "commands": [
+      {
+        "id": "general.help",
+        "category": "general",
+        "effect": "readonly",
+        "command": "help",
+        "handler": true,
+        "success": 459,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "interface",
+          "system",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "general.clear",
+        "category": "general",
+        "effect": "readonly",
+        "command": "clear",
+        "handler": true,
+        "success": 128,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "general.save",
+        "category": "general",
+        "effect": "runtime",
+        "command": "save",
+        "handler": true,
+        "success": 432,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "system",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.system-view",
+        "category": "view",
+        "effect": "session",
+        "command": "system-view",
+        "handler": true,
+        "success": 5327,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "acl",
+          "interface",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.quit",
+        "category": "view",
+        "effect": "session",
+        "command": "quit",
+        "handler": true,
+        "success": 2416,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.return",
+        "category": "view",
+        "effect": "session",
+        "command": "return",
+        "handler": true,
+        "success": 1409,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.this",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display this",
+        "handler": true,
+        "success": 920,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "interface",
+          "ospf-area",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.current-configuration",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display current-configuration",
+        "handler": true,
+        "success": 702,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ip-interface-brief",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ip interface brief",
+        "handler": true,
+        "success": 782,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.interface-brief",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display interface brief",
+        "handler": true,
+        "success": 772,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "interface",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.interface",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display interface",
+        "handler": true,
+        "success": 515,
+        "rejected": 193,
+        "changed": 0,
+        "views": [
+          "user",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.port-vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display port vlan",
+        "handler": true,
+        "success": 457,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display vlan",
+        "handler": true,
+        "success": 462,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.mac-vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display mac-vlan",
+        "handler": true,
+        "success": 855,
+        "rejected": 512,
+        "changed": 0,
+        "views": [
+          "interface",
+          "user",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ip-routing-table",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ip routing-table",
+        "handler": true,
+        "success": 402,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "interface",
+          "system",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.rip",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display rip",
+        "handler": true,
+        "success": 777,
+        "rejected": 640,
+        "changed": 0,
+        "views": [
+          "rip",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.rip-route",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display rip route",
+        "handler": true,
+        "success": 584,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf",
+        "handler": true,
+        "success": 524,
+        "rejected": 640,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf-peer",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf peer",
+        "handler": true,
+        "success": 450,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf-routing",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf routing",
+        "handler": true,
+        "success": 458,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "interface",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.acl",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display acl",
+        "handler": true,
+        "success": 898,
+        "rejected": 704,
+        "changed": 0,
+        "views": [
+          "system",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.acl-all",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display acl all",
+        "handler": true,
+        "success": 386,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.traffic-filter",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display traffic-filter applied-record",
+        "handler": true,
+        "success": 268,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat",
+        "handler": true,
+        "success": 260,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "system",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat-address-group",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat address-group",
+        "handler": true,
+        "success": 384,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat-outbound",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat outbound",
+        "handler": true,
+        "success": 586,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "interface",
+          "system",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.mac-address",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display mac-address",
+        "handler": true,
+        "success": 268,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.arp",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display arp",
+        "handler": true,
+        "success": 268,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.dhcp",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display dhcp",
+        "handler": true,
+        "success": 268,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.version",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display version",
+        "handler": true,
+        "success": 458,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.topology",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display topology",
+        "handler": true,
+        "success": 514,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.device",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display device",
+        "handler": true,
+        "success": 578,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "interface",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "runtime.reset-acl-counter",
+        "category": "runtime",
+        "effect": "runtime",
+        "command": "reset acl counter",
+        "handler": true,
+        "success": 470,
+        "rejected": 960,
+        "changed": 0,
+        "views": [
+          "acl",
+          "system",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "diag.ping",
+        "category": "diag",
+        "effect": "runtime",
+        "command": "ping",
+        "handler": true,
+        "success": 195,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "diag.tracert",
+        "category": "diag",
+        "effect": "runtime",
+        "command": "tracert",
+        "handler": true,
+        "success": 335,
+        "rejected": 1098,
+        "changed": 0,
+        "views": [
+          "rip",
+          "user"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.sysname",
+        "category": "system",
+        "effect": "project",
+        "command": "sysname",
+        "handler": true,
+        "success": 88,
+        "rejected": 7,
+        "changed": 88,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.interface",
+        "category": "interface",
+        "effect": "session",
+        "command": "interface",
+        "handler": true,
+        "success": 3650,
+        "rejected": 212,
+        "changed": 130,
+        "views": [
+          "acl",
+          "interface",
+          "rip",
+          "system",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "vlan",
+        "handler": true,
+        "success": 930,
+        "rejected": 0,
+        "changed": 91,
+        "views": [
+          "acl",
+          "interface",
+          "rip",
+          "system",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo vlan",
+        "handler": true,
+        "success": 294,
+        "rejected": 0,
+        "changed": 294,
+        "views": [
+          "system",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.vlan-batch",
+        "category": "l2",
+        "effect": "project",
+        "command": "vlan batch",
+        "handler": true,
+        "success": 541,
+        "rejected": 0,
+        "changed": 261,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-vlan-batch",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo vlan batch",
+        "handler": true,
+        "success": 8,
+        "rejected": 0,
+        "changed": 8,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ip-route-static",
+        "category": "routing",
+        "effect": "project",
+        "command": "ip route-static",
+        "handler": true,
+        "success": 666,
+        "rejected": 78,
+        "changed": 213,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-ip-route-static",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ip route-static",
+        "handler": true,
+        "success": 185,
+        "rejected": 1,
+        "changed": 178,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ospf",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf",
+        "handler": true,
+        "success": 1177,
+        "rejected": 6,
+        "changed": 292,
+        "views": [
+          "acl",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.rip",
+        "category": "routing",
+        "effect": "project",
+        "command": "rip",
+        "handler": true,
+        "success": 1711,
+        "rejected": 12,
+        "changed": 809,
+        "views": [
+          "acl",
+          "ospf-area",
+          "rip",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-rip",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo rip",
+        "handler": true,
+        "success": 111,
+        "rejected": 14,
+        "changed": 111,
+        "views": [
+          "rip",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.acl",
+        "category": "policy",
+        "effect": "project",
+        "command": "acl",
+        "handler": true,
+        "success": 948,
+        "rejected": 10,
+        "changed": 475,
+        "views": [
+          "acl",
+          "interface",
+          "ospf-area",
+          "rip",
+          "system",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.acl-number",
+        "category": "policy",
+        "effect": "project",
+        "command": "acl number",
+        "handler": true,
+        "success": 13,
+        "rejected": 4,
+        "changed": 9,
+        "views": [
+          "acl",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-acl",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo acl",
+        "handler": true,
+        "success": 106,
+        "rejected": 0,
+        "changed": 104,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.nat-address-group",
+        "category": "nat",
+        "effect": "project",
+        "command": "nat address-group",
+        "handler": true,
+        "success": 696,
+        "rejected": 583,
+        "changed": 372,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-nat-address-group",
+        "category": "nat",
+        "effect": "project",
+        "command": "undo nat address-group",
+        "handler": true,
+        "success": 137,
+        "rejected": 133,
+        "changed": 137,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.dhcp-enable",
+        "category": "services",
+        "effect": "project",
+        "command": "dhcp enable",
+        "handler": true,
+        "success": 86,
+        "rejected": 0,
+        "changed": 86,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ip-pool",
+        "category": "services",
+        "effect": "project",
+        "command": "ip pool",
+        "handler": true,
+        "success": 475,
+        "rejected": 128,
+        "changed": 103,
+        "views": [
+          "aaa",
+          "acl",
+          "system",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.aaa",
+        "category": "security",
+        "effect": "project",
+        "command": "aaa",
+        "handler": true,
+        "success": 464,
+        "rejected": 0,
+        "changed": 28,
+        "views": [
+          "interface",
+          "ip-pool",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.user-interface",
+        "category": "security",
+        "effect": "project",
+        "command": "user-interface",
+        "handler": true,
+        "success": 546,
+        "rejected": 780,
+        "changed": 56,
+        "views": [
+          "aaa",
+          "ip-pool",
+          "system",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp enable",
+        "handler": true,
+        "success": 132,
+        "rejected": 128,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-mode",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp mode",
+        "handler": true,
+        "success": 4,
+        "rejected": 8,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-priority",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp priority",
+        "handler": true,
+        "success": 152,
+        "rejected": 18,
+        "changed": 18,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-root",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp root",
+        "handler": true,
+        "success": 4,
+        "rejected": 8,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.bpdu-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "bpdu enable",
+        "handler": true,
+        "success": 132,
+        "rejected": 128,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.wlan",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "wlan",
+        "handler": true,
+        "success": 132,
+        "rejected": 128,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ip-address",
+        "category": "interface",
+        "effect": "project",
+        "command": "ip address",
+        "handler": true,
+        "success": 395,
+        "rejected": 163,
+        "changed": 263,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ip-address",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo ip address",
+        "handler": true,
+        "success": 270,
+        "rejected": 4,
+        "changed": 78,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.shutdown",
+        "category": "interface",
+        "effect": "project",
+        "command": "shutdown",
+        "handler": true,
+        "success": 225,
+        "rejected": 4,
+        "changed": 225,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-shutdown",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo shutdown",
+        "handler": true,
+        "success": 339,
+        "rejected": 4,
+        "changed": 211,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.description",
+        "category": "interface",
+        "effect": "project",
+        "command": "description",
+        "handler": true,
+        "success": 20,
+        "rejected": 0,
+        "changed": 20,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-link-type",
+        "category": "l2",
+        "effect": "project",
+        "command": "port link-type",
+        "handler": true,
+        "success": 915,
+        "rejected": 0,
+        "changed": 275,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-link-type",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port link-type",
+        "handler": true,
+        "success": 69,
+        "rejected": 0,
+        "changed": 1,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-default-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port default vlan",
+        "handler": true,
+        "success": 418,
+        "rejected": 196,
+        "changed": 226,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-default-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port default vlan",
+        "handler": true,
+        "success": 396,
+        "rejected": 4,
+        "changed": 76,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-trunk-allow-pass-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port trunk allow-pass vlan",
+        "handler": true,
+        "success": 434,
+        "rejected": 1,
+        "changed": 142,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-trunk-allow-pass-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port trunk allow-pass vlan",
+        "handler": true,
+        "success": 154,
+        "rejected": 0,
+        "changed": 22,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-trunk-pvid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port trunk pvid vlan",
+        "handler": true,
+        "success": 207,
+        "rejected": 128,
+        "changed": 15,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-pvid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid pvid vlan",
+        "handler": true,
+        "success": 816,
+        "rejected": 768,
+        "changed": 100,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-untagged-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid untagged vlan",
+        "handler": true,
+        "success": 772,
+        "rejected": 896,
+        "changed": 128,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-tagged-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid tagged vlan",
+        "handler": true,
+        "success": 171,
+        "rejected": 128,
+        "changed": 39,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-hybrid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port hybrid vlan",
+        "handler": true,
+        "success": 560,
+        "rejected": 0,
+        "changed": 108,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.mac-vlan-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "mac-vlan enable",
+        "handler": true,
+        "success": 447,
+        "rejected": 128,
+        "changed": 191,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-mac-vlan-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo mac-vlan enable",
+        "handler": true,
+        "success": 134,
+        "rejected": 0,
+        "changed": 134,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.dot1q-termination-vid",
+        "category": "l2",
+        "effect": "project",
+        "command": "dot1q termination vid",
+        "handler": true,
+        "success": 296,
+        "rejected": 128,
+        "changed": 104,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-dot1q-termination-vid",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo dot1q termination vid",
+        "handler": true,
+        "success": 278,
+        "rejected": 4,
+        "changed": 86,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.arp-broadcast-enable",
+        "category": "interface",
+        "effect": "project",
+        "command": "arp broadcast enable",
+        "handler": true,
+        "success": 94,
+        "rejected": 0,
+        "changed": 94,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-arp-broadcast-enable",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo arp broadcast enable",
+        "handler": true,
+        "success": 266,
+        "rejected": 4,
+        "changed": 74,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ospf-enable",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf enable",
+        "handler": true,
+        "success": 291,
+        "rejected": 16,
+        "changed": 99,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ospf-enable",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ospf enable",
+        "handler": true,
+        "success": 274,
+        "rejected": 4,
+        "changed": 82,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ospf-cost",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf cost",
+        "handler": true,
+        "success": 84,
+        "rejected": 5,
+        "changed": 84,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ospf-cost",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ospf cost",
+        "handler": true,
+        "success": 274,
+        "rejected": 4,
+        "changed": 82,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.dhcp-select-global",
+        "category": "services",
+        "effect": "project",
+        "command": "dhcp select global",
+        "handler": true,
+        "success": 160,
+        "rejected": 0,
+        "changed": 160,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-dhcp-select-global",
+        "category": "services",
+        "effect": "project",
+        "command": "undo dhcp select global",
+        "handler": true,
+        "success": 278,
+        "rejected": 4,
+        "changed": 86,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.traffic-filter-inbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "traffic-filter inbound acl",
+        "handler": true,
+        "success": 176,
+        "rejected": 0,
+        "changed": 108,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.traffic-filter-outbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "traffic-filter outbound acl",
+        "handler": true,
+        "success": 94,
+        "rejected": 8,
+        "changed": 94,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-traffic-filter-inbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo traffic-filter inbound",
+        "handler": true,
+        "success": 13,
+        "rejected": 0,
+        "changed": 13,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-traffic-filter-outbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo traffic-filter outbound",
+        "handler": true,
+        "success": 141,
+        "rejected": 0,
+        "changed": 13,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.nat-outbound",
+        "category": "nat",
+        "effect": "project",
+        "command": "nat outbound",
+        "handler": true,
+        "success": 321,
+        "rejected": 455,
+        "changed": 61,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-nat-outbound",
+        "category": "nat",
+        "effect": "project",
+        "command": "undo nat outbound",
+        "handler": true,
+        "success": 205,
+        "rejected": 128,
+        "changed": 205,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.stp-edged-port-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp edged-port enable",
+        "handler": true,
+        "success": 4,
+        "rejected": 0,
+        "changed": 4,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.vrrp-vrid",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "vrrp vrid",
+        "handler": true,
+        "success": 310,
+        "rejected": 128,
+        "changed": 42,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.eth-trunk",
+        "category": "l2",
+        "effect": "project",
+        "command": "eth-trunk",
+        "handler": true,
+        "success": 222,
+        "rejected": 72,
+        "changed": 26,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.link-protocol-ppp",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "link-protocol ppp",
+        "handler": true,
+        "success": 4,
+        "rejected": 0,
+        "changed": 4,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ppp",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "ppp",
+        "handler": true,
+        "success": 392,
+        "rejected": 0,
+        "changed": 8,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-security",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "port-security",
+        "handler": true,
+        "success": 208,
+        "rejected": 128,
+        "changed": 16,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "vlan.mac-vlan-mac-address",
+        "category": "l2",
+        "effect": "project",
+        "command": "mac-vlan mac-address",
+        "handler": true,
+        "success": 1602,
+        "rejected": 1602,
+        "changed": 143,
+        "views": [
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "vlan.undo-mac-vlan-mac-address",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo mac-vlan mac-address",
+        "handler": true,
+        "success": 287,
+        "rejected": 324,
+        "changed": 87,
+        "views": [
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.version-1",
+        "category": "routing",
+        "effect": "project",
+        "command": "version 1",
+        "handler": true,
+        "success": 17,
+        "rejected": 0,
+        "changed": 17,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.version-2",
+        "category": "routing",
+        "effect": "project",
+        "command": "version 2",
+        "handler": true,
+        "success": 639,
+        "rejected": 0,
+        "changed": 378,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-version",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo version",
+        "handler": true,
+        "success": 133,
+        "rejected": 0,
+        "changed": 5,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.network",
+        "category": "routing",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 994,
+        "rejected": 9,
+        "changed": 670,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-network",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo network",
+        "handler": true,
+        "success": 82,
+        "rejected": 138,
+        "changed": 14,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-summary",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo summary",
+        "handler": true,
+        "success": 69,
+        "rejected": 0,
+        "changed": 68,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.summary",
+        "category": "routing",
+        "effect": "project",
+        "command": "summary",
+        "handler": true,
+        "success": 68,
+        "rejected": 0,
+        "changed": 0,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.silent-interface",
+        "category": "routing",
+        "effect": "project",
+        "command": "silent-interface",
+        "handler": true,
+        "success": 780,
+        "rejected": 768,
+        "changed": 138,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-silent-interface",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo silent-interface",
+        "handler": true,
+        "success": 363,
+        "rejected": 836,
+        "changed": 41,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ospf.area",
+        "category": "routing",
+        "effect": "project",
+        "command": "area",
+        "handler": true,
+        "success": 906,
+        "rejected": 72,
+        "changed": 109,
+        "views": [
+          "ospf",
+          "ospf-area"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ospf.network",
+        "category": "routing",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 591,
+        "rejected": 5,
+        "changed": 463,
+        "views": [
+          "ospf",
+          "ospf-area"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule",
+        "handler": true,
+        "success": 632,
+        "rejected": 2026,
+        "changed": 376,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule-permit",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule permit",
+        "handler": true,
+        "success": 22,
+        "rejected": 4,
+        "changed": 22,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule-deny",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule deny",
+        "handler": true,
+        "success": 32,
+        "rejected": 0,
+        "changed": 32,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.undo-rule",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo rule",
+        "handler": true,
+        "success": 148,
+        "rejected": 6,
+        "changed": 16,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.network",
+        "category": "services",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 367,
+        "rejected": 536,
+        "changed": 171,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.gateway-list",
+        "category": "services",
+        "effect": "project",
+        "command": "gateway-list",
+        "handler": true,
+        "success": 228,
+        "rejected": 388,
+        "changed": 100,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.dns-list",
+        "category": "services",
+        "effect": "project",
+        "command": "dns-list",
+        "handler": true,
+        "success": 298,
+        "rejected": 516,
+        "changed": 106,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "aaa.local-user",
+        "category": "security",
+        "effect": "project",
+        "command": "local-user",
+        "handler": true,
+        "success": 904,
+        "rejected": 1418,
+        "changed": 248,
+        "views": [
+          "aaa"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ui.authentication-mode",
+        "category": "security",
+        "effect": "project",
+        "command": "authentication-mode",
+        "handler": true,
+        "success": 738,
+        "rejected": 524,
+        "changed": 354,
+        "views": [
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      }
+    ]
+  },
+  "regularR19": {
+    "total": 123,
+    "handlers": 123,
+    "success": 123,
+    "rejected": 123,
+    "bothOutcomes": 123,
+    "bothSources": 123,
+    "bottom": 123,
+    "popup": 123,
+    "views": {
+      "user": {
+        "hit": 35,
+        "total": 35
+      },
+      "system": {
+        "hit": 61,
+        "total": 61
+      },
+      "interface": {
+        "hit": 81,
+        "total": 91
+      },
+      "vlan": {
+        "hit": 28,
+        "total": 55
+      },
+      "ospf": {
+        "hit": 27,
+        "total": 55
+      },
+      "ospf-area": {
+        "hit": 30,
+        "total": 55
+      },
+      "rip": {
+        "hit": 39,
+        "total": 62
+      },
+      "acl": {
+        "hit": 43,
+        "total": 57
+      },
+      "ip-pool": {
+        "hit": 32,
+        "total": 56
+      },
+      "aaa": {
+        "hit": 40,
+        "total": 54
+      },
+      "user-interface": {
+        "hit": 43,
+        "total": 54
+      }
+    },
+    "endpointCalls": {
+      "help": 448,
+      "clear": 728,
+      "ipconfig": 257,
+      "ipconfig /renew": 363,
+      "ipconfig /release": 270,
+      "ping": 530,
+      "tracert": 598,
+      "nslookup": 26,
+      "services": 194,
+      "http": 1506,
+      "ftp": 1466,
+      "arp -a": 194,
+      "route print": 336
+    },
+    "commands": [
+      {
+        "id": "general.help",
+        "category": "general",
+        "effect": "readonly",
+        "command": "help",
+        "handler": true,
+        "success": 491,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "general.clear",
+        "category": "general",
+        "effect": "readonly",
+        "command": "clear",
+        "handler": true,
+        "success": 644,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "interface",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "general.save",
+        "category": "general",
+        "effect": "runtime",
+        "command": "save",
+        "handler": true,
+        "success": 1088,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "interface",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.system-view",
+        "category": "view",
+        "effect": "session",
+        "command": "system-view",
+        "handler": true,
+        "success": 5721,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "acl",
+          "interface",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.quit",
+        "category": "view",
+        "effect": "session",
+        "command": "quit",
+        "handler": true,
+        "success": 2600,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.return",
+        "category": "view",
+        "effect": "session",
+        "command": "return",
+        "handler": true,
+        "success": 1655,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.this",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display this",
+        "handler": true,
+        "success": 1600,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.current-configuration",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display current-configuration",
+        "handler": true,
+        "success": 1090,
+        "rejected": 512,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ip-interface-brief",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ip interface brief",
+        "handler": true,
+        "success": 958,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.interface-brief",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display interface brief",
+        "handler": true,
+        "success": 824,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.interface",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display interface",
+        "handler": true,
+        "success": 775,
+        "rejected": 581,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.port-vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display port vlan",
+        "handler": true,
+        "success": 509,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display vlan",
+        "handler": true,
+        "success": 1142,
+        "rejected": 768,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "interface",
+          "ip-pool",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.mac-vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display mac-vlan",
+        "handler": true,
+        "success": 891,
+        "rejected": 512,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "interface",
+          "ip-pool",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ip-routing-table",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ip routing-table",
+        "handler": true,
+        "success": 850,
+        "rejected": 768,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.rip",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display rip",
+        "handler": true,
+        "success": 949,
+        "rejected": 640,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.rip-route",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display rip route",
+        "handler": true,
+        "success": 880,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf",
+        "handler": true,
+        "success": 560,
+        "rejected": 640,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf-peer",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf peer",
+        "handler": true,
+        "success": 618,
+        "rejected": 256,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf-routing",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf routing",
+        "handler": true,
+        "success": 626,
+        "rejected": 256,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.acl",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display acl",
+        "handler": true,
+        "success": 1074,
+        "rejected": 704,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.acl-all",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display acl all",
+        "handler": true,
+        "success": 586,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.traffic-filter",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display traffic-filter applied-record",
+        "handler": true,
+        "success": 432,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat",
+        "handler": true,
+        "success": 288,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat-address-group",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat address-group",
+        "handler": true,
+        "success": 404,
+        "rejected": 384,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat-outbound",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat outbound",
+        "handler": true,
+        "success": 742,
+        "rejected": 448,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.mac-address",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display mac-address",
+        "handler": true,
+        "success": 642,
+        "rejected": 384,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "interface",
+          "ip-pool",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.arp",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display arp",
+        "handler": true,
+        "success": 514,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.dhcp",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display dhcp",
+        "handler": true,
+        "success": 420,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.version",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display version",
+        "handler": true,
+        "success": 502,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.topology",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display topology",
+        "handler": true,
+        "success": 562,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.device",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display device",
+        "handler": true,
+        "success": 626,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "runtime.reset-acl-counter",
+        "category": "runtime",
+        "effect": "runtime",
+        "command": "reset acl counter",
+        "handler": true,
+        "success": 490,
+        "rejected": 960,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "diag.ping",
+        "category": "diag",
+        "effect": "runtime",
+        "command": "ping",
+        "handler": true,
+        "success": 231,
+        "rejected": 128,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "diag.tracert",
+        "category": "diag",
+        "effect": "runtime",
+        "command": "tracert",
+        "handler": true,
+        "success": 371,
+        "rejected": 1098,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.sysname",
+        "category": "system",
+        "effect": "project",
+        "command": "sysname",
+        "handler": true,
+        "success": 88,
+        "rejected": 7,
+        "changed": 88,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.interface",
+        "category": "interface",
+        "effect": "session",
+        "command": "interface",
+        "handler": true,
+        "success": 4554,
+        "rejected": 212,
+        "changed": 134,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "vlan",
+        "handler": true,
+        "success": 1086,
+        "rejected": 256,
+        "changed": 91,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo vlan",
+        "handler": true,
+        "success": 298,
+        "rejected": 256,
+        "changed": 298,
+        "views": [
+          "system",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.vlan-batch",
+        "category": "l2",
+        "effect": "project",
+        "command": "vlan batch",
+        "handler": true,
+        "success": 685,
+        "rejected": 256,
+        "changed": 277,
+        "views": [
+          "system",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-vlan-batch",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo vlan batch",
+        "handler": true,
+        "success": 12,
+        "rejected": 256,
+        "changed": 12,
+        "views": [
+          "system",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ip-route-static",
+        "category": "routing",
+        "effect": "project",
+        "command": "ip route-static",
+        "handler": true,
+        "success": 666,
+        "rejected": 78,
+        "changed": 213,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-ip-route-static",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ip route-static",
+        "handler": true,
+        "success": 185,
+        "rejected": 1,
+        "changed": 178,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ospf",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf",
+        "handler": true,
+        "success": 1281,
+        "rejected": 6,
+        "changed": 388,
+        "views": [
+          "acl",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.rip",
+        "category": "routing",
+        "effect": "project",
+        "command": "rip",
+        "handler": true,
+        "success": 1841,
+        "rejected": 12,
+        "changed": 927,
+        "views": [
+          "acl",
+          "ospf-area",
+          "rip",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-rip",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo rip",
+        "handler": true,
+        "success": 111,
+        "rejected": 14,
+        "changed": 111,
+        "views": [
+          "rip",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.acl",
+        "category": "policy",
+        "effect": "project",
+        "command": "acl",
+        "handler": true,
+        "success": 1140,
+        "rejected": 10,
+        "changed": 517,
+        "views": [
+          "acl",
+          "interface",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.acl-number",
+        "category": "policy",
+        "effect": "project",
+        "command": "acl number",
+        "handler": true,
+        "success": 33,
+        "rejected": 4,
+        "changed": 25,
+        "views": [
+          "aaa",
+          "acl",
+          "system",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-acl",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo acl",
+        "handler": true,
+        "success": 178,
+        "rejected": 128,
+        "changed": 114,
+        "views": [
+          "acl",
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.nat-address-group",
+        "category": "nat",
+        "effect": "project",
+        "command": "nat address-group",
+        "handler": true,
+        "success": 704,
+        "rejected": 583,
+        "changed": 380,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-nat-address-group",
+        "category": "nat",
+        "effect": "project",
+        "command": "undo nat address-group",
+        "handler": true,
+        "success": 141,
+        "rejected": 133,
+        "changed": 141,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.dhcp-enable",
+        "category": "services",
+        "effect": "project",
+        "command": "dhcp enable",
+        "handler": true,
+        "success": 124,
+        "rejected": 128,
+        "changed": 118,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ip-pool",
+        "category": "services",
+        "effect": "project",
+        "command": "ip pool",
+        "handler": true,
+        "success": 645,
+        "rejected": 128,
+        "changed": 137,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "system",
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.aaa",
+        "category": "security",
+        "effect": "project",
+        "command": "aaa",
+        "handler": true,
+        "success": 512,
+        "rejected": 128,
+        "changed": 52,
+        "views": [
+          "acl",
+          "interface",
+          "ip-pool",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.user-interface",
+        "category": "security",
+        "effect": "project",
+        "command": "user-interface",
+        "handler": true,
+        "success": 590,
+        "rejected": 908,
+        "changed": 76,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp enable",
+        "handler": true,
+        "success": 132,
+        "rejected": 128,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-mode",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp mode",
+        "handler": true,
+        "success": 4,
+        "rejected": 8,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-priority",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp priority",
+        "handler": true,
+        "success": 152,
+        "rejected": 18,
+        "changed": 18,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-root",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp root",
+        "handler": true,
+        "success": 4,
+        "rejected": 8,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.bpdu-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "bpdu enable",
+        "handler": true,
+        "success": 132,
+        "rejected": 128,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.wlan",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "wlan",
+        "handler": true,
+        "success": 132,
+        "rejected": 128,
+        "changed": 4,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ip-address",
+        "category": "interface",
+        "effect": "project",
+        "command": "ip address",
+        "handler": true,
+        "success": 419,
+        "rejected": 163,
+        "changed": 287,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ip-address",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo ip address",
+        "handler": true,
+        "success": 270,
+        "rejected": 4,
+        "changed": 78,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.shutdown",
+        "category": "interface",
+        "effect": "project",
+        "command": "shutdown",
+        "handler": true,
+        "success": 229,
+        "rejected": 4,
+        "changed": 229,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-shutdown",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo shutdown",
+        "handler": true,
+        "success": 343,
+        "rejected": 4,
+        "changed": 215,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.description",
+        "category": "interface",
+        "effect": "project",
+        "command": "description",
+        "handler": true,
+        "success": 152,
+        "rejected": 128,
+        "changed": 24,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-link-type",
+        "category": "l2",
+        "effect": "project",
+        "command": "port link-type",
+        "handler": true,
+        "success": 1221,
+        "rejected": 128,
+        "changed": 317,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-link-type",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port link-type",
+        "handler": true,
+        "success": 81,
+        "rejected": 128,
+        "changed": 13,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-default-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port default vlan",
+        "handler": true,
+        "success": 634,
+        "rejected": 580,
+        "changed": 250,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-default-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port default vlan",
+        "handler": true,
+        "success": 396,
+        "rejected": 324,
+        "changed": 76,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-trunk-allow-pass-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port trunk allow-pass vlan",
+        "handler": true,
+        "success": 518,
+        "rejected": 1,
+        "changed": 226,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-trunk-allow-pass-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port trunk allow-pass vlan",
+        "handler": true,
+        "success": 226,
+        "rejected": 128,
+        "changed": 94,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-trunk-pvid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port trunk pvid vlan",
+        "handler": true,
+        "success": 527,
+        "rejected": 128,
+        "changed": 15,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-pvid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid pvid vlan",
+        "handler": true,
+        "success": 1016,
+        "rejected": 768,
+        "changed": 108,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-untagged-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid untagged vlan",
+        "handler": true,
+        "success": 788,
+        "rejected": 896,
+        "changed": 144,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-tagged-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid tagged vlan",
+        "handler": true,
+        "success": 179,
+        "rejected": 128,
+        "changed": 47,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-hybrid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port hybrid vlan",
+        "handler": true,
+        "success": 568,
+        "rejected": 4,
+        "changed": 116,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.mac-vlan-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "mac-vlan enable",
+        "handler": true,
+        "success": 459,
+        "rejected": 128,
+        "changed": 203,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-mac-vlan-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo mac-vlan enable",
+        "handler": true,
+        "success": 142,
+        "rejected": 4,
+        "changed": 142,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.dot1q-termination-vid",
+        "category": "l2",
+        "effect": "project",
+        "command": "dot1q termination vid",
+        "handler": true,
+        "success": 300,
+        "rejected": 128,
+        "changed": 108,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-dot1q-termination-vid",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo dot1q termination vid",
+        "handler": true,
+        "success": 282,
+        "rejected": 4,
+        "changed": 90,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.arp-broadcast-enable",
+        "category": "interface",
+        "effect": "project",
+        "command": "arp broadcast enable",
+        "handler": true,
+        "success": 98,
+        "rejected": 4,
+        "changed": 98,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-arp-broadcast-enable",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo arp broadcast enable",
+        "handler": true,
+        "success": 266,
+        "rejected": 4,
+        "changed": 74,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ospf-enable",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf enable",
+        "handler": true,
+        "success": 291,
+        "rejected": 16,
+        "changed": 99,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ospf-enable",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ospf enable",
+        "handler": true,
+        "success": 274,
+        "rejected": 4,
+        "changed": 82,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ospf-cost",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf cost",
+        "handler": true,
+        "success": 104,
+        "rejected": 5,
+        "changed": 104,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ospf-cost",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ospf cost",
+        "handler": true,
+        "success": 274,
+        "rejected": 4,
+        "changed": 82,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.dhcp-select-global",
+        "category": "services",
+        "effect": "project",
+        "command": "dhcp select global",
+        "handler": true,
+        "success": 326,
+        "rejected": 128,
+        "changed": 198,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-dhcp-select-global",
+        "category": "services",
+        "effect": "project",
+        "command": "undo dhcp select global",
+        "handler": true,
+        "success": 282,
+        "rejected": 4,
+        "changed": 90,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.traffic-filter-inbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "traffic-filter inbound acl",
+        "handler": true,
+        "success": 354,
+        "rejected": 128,
+        "changed": 158,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.traffic-filter-outbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "traffic-filter outbound acl",
+        "handler": true,
+        "success": 240,
+        "rejected": 8,
+        "changed": 112,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-traffic-filter-inbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo traffic-filter inbound",
+        "handler": true,
+        "success": 17,
+        "rejected": 128,
+        "changed": 17,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-traffic-filter-outbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo traffic-filter outbound",
+        "handler": true,
+        "success": 145,
+        "rejected": 128,
+        "changed": 17,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.nat-outbound",
+        "category": "nat",
+        "effect": "project",
+        "command": "nat outbound",
+        "handler": true,
+        "success": 337,
+        "rejected": 455,
+        "changed": 77,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-nat-outbound",
+        "category": "nat",
+        "effect": "project",
+        "command": "undo nat outbound",
+        "handler": true,
+        "success": 213,
+        "rejected": 128,
+        "changed": 213,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.stp-edged-port-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp edged-port enable",
+        "handler": true,
+        "success": 136,
+        "rejected": 128,
+        "changed": 8,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.vrrp-vrid",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "vrrp vrid",
+        "handler": true,
+        "success": 310,
+        "rejected": 128,
+        "changed": 42,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.eth-trunk",
+        "category": "l2",
+        "effect": "project",
+        "command": "eth-trunk",
+        "handler": true,
+        "success": 222,
+        "rejected": 72,
+        "changed": 26,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.link-protocol-ppp",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "link-protocol ppp",
+        "handler": true,
+        "success": 144,
+        "rejected": 128,
+        "changed": 16,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ppp",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "ppp",
+        "handler": true,
+        "success": 884,
+        "rejected": 1024,
+        "changed": 176,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-security",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "port-security",
+        "handler": true,
+        "success": 208,
+        "rejected": 128,
+        "changed": 16,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "vlan.mac-vlan-mac-address",
+        "category": "l2",
+        "effect": "project",
+        "command": "mac-vlan mac-address",
+        "handler": true,
+        "success": 1606,
+        "rejected": 1602,
+        "changed": 147,
+        "views": [
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "vlan.undo-mac-vlan-mac-address",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo mac-vlan mac-address",
+        "handler": true,
+        "success": 287,
+        "rejected": 324,
+        "changed": 87,
+        "views": [
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.version-1",
+        "category": "routing",
+        "effect": "project",
+        "command": "version 1",
+        "handler": true,
+        "success": 161,
+        "rejected": 128,
+        "changed": 33,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.version-2",
+        "category": "routing",
+        "effect": "project",
+        "command": "version 2",
+        "handler": true,
+        "success": 749,
+        "rejected": 128,
+        "changed": 488,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-version",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo version",
+        "handler": true,
+        "success": 137,
+        "rejected": 128,
+        "changed": 9,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.network",
+        "category": "routing",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 1184,
+        "rejected": 9,
+        "changed": 860,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-network",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo network",
+        "handler": true,
+        "success": 82,
+        "rejected": 138,
+        "changed": 14,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-summary",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo summary",
+        "handler": true,
+        "success": 101,
+        "rejected": 128,
+        "changed": 100,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.summary",
+        "category": "routing",
+        "effect": "project",
+        "command": "summary",
+        "handler": true,
+        "success": 200,
+        "rejected": 128,
+        "changed": 4,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.silent-interface",
+        "category": "routing",
+        "effect": "project",
+        "command": "silent-interface",
+        "handler": true,
+        "success": 780,
+        "rejected": 768,
+        "changed": 138,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-silent-interface",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo silent-interface",
+        "handler": true,
+        "success": 363,
+        "rejected": 836,
+        "changed": 41,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ospf.area",
+        "category": "routing",
+        "effect": "project",
+        "command": "area",
+        "handler": true,
+        "success": 1030,
+        "rejected": 72,
+        "changed": 221,
+        "views": [
+          "ospf",
+          "ospf-area"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ospf.network",
+        "category": "routing",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 771,
+        "rejected": 5,
+        "changed": 643,
+        "views": [
+          "ospf",
+          "ospf-area"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule",
+        "handler": true,
+        "success": 1116,
+        "rejected": 2026,
+        "changed": 476,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule-permit",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule permit",
+        "handler": true,
+        "success": 22,
+        "rejected": 4,
+        "changed": 22,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule-deny",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule deny",
+        "handler": true,
+        "success": 40,
+        "rejected": 512,
+        "changed": 40,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.undo-rule",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo rule",
+        "handler": true,
+        "success": 152,
+        "rejected": 6,
+        "changed": 20,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.network",
+        "category": "services",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 401,
+        "rejected": 664,
+        "changed": 205,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.gateway-list",
+        "category": "services",
+        "effect": "project",
+        "command": "gateway-list",
+        "handler": true,
+        "success": 246,
+        "rejected": 388,
+        "changed": 118,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.dns-list",
+        "category": "services",
+        "effect": "project",
+        "command": "dns-list",
+        "handler": true,
+        "success": 304,
+        "rejected": 516,
+        "changed": 112,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "aaa.local-user",
+        "category": "security",
+        "effect": "project",
+        "command": "local-user",
+        "handler": true,
+        "success": 1106,
+        "rejected": 1674,
+        "changed": 322,
+        "views": [
+          "aaa"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ui.authentication-mode",
+        "category": "security",
+        "effect": "project",
+        "command": "authentication-mode",
+        "handler": true,
+        "success": 886,
+        "rejected": 652,
+        "changed": 374,
+        "views": [
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      }
+    ]
+  },
+  "fullR19": {
+    "total": 123,
+    "handlers": 123,
+    "success": 123,
+    "rejected": 123,
+    "bothOutcomes": 123,
+    "bothSources": 123,
+    "bottom": 123,
+    "popup": 123,
+    "views": {
+      "user": {
+        "hit": 35,
+        "total": 35
+      },
+      "system": {
+        "hit": 61,
+        "total": 61
+      },
+      "interface": {
+        "hit": 91,
+        "total": 91
+      },
+      "vlan": {
+        "hit": 55,
+        "total": 55
+      },
+      "ospf": {
+        "hit": 55,
+        "total": 55
+      },
+      "ospf-area": {
+        "hit": 55,
+        "total": 55
+      },
+      "rip": {
+        "hit": 62,
+        "total": 62
+      },
+      "acl": {
+        "hit": 57,
+        "total": 57
+      },
+      "ip-pool": {
+        "hit": 56,
+        "total": 56
+      },
+      "aaa": {
+        "hit": 54,
+        "total": 54
+      },
+      "user-interface": {
+        "hit": 54,
+        "total": 54
+      }
+    },
+    "endpointCalls": {
+      "help": 448,
+      "clear": 728,
+      "ipconfig": 257,
+      "ipconfig /renew": 363,
+      "ipconfig /release": 270,
+      "ping": 530,
+      "tracert": 598,
+      "nslookup": 26,
+      "services": 194,
+      "http": 1506,
+      "ftp": 1466,
+      "arp -a": 194,
+      "route print": 336
+    },
+    "commands": [
+      {
+        "id": "general.help",
+        "category": "general",
+        "effect": "readonly",
+        "command": "help",
+        "handler": true,
+        "success": 1987,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "general.clear",
+        "category": "general",
+        "effect": "readonly",
+        "command": "clear",
+        "handler": true,
+        "success": 688,
+        "rejected": 1580,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "general.save",
+        "category": "general",
+        "effect": "runtime",
+        "command": "save",
+        "handler": true,
+        "success": 1132,
+        "rejected": 1580,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.system-view",
+        "category": "view",
+        "effect": "session",
+        "command": "system-view",
+        "handler": true,
+        "success": 7305,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.quit",
+        "category": "view",
+        "effect": "session",
+        "command": "quit",
+        "handler": true,
+        "success": 4368,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "view.return",
+        "category": "view",
+        "effect": "session",
+        "command": "return",
+        "handler": true,
+        "success": 3207,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.this",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display this",
+        "handler": true,
+        "success": 4420,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.current-configuration",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display current-configuration",
+        "handler": true,
+        "success": 1310,
+        "rejected": 556,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ip-interface-brief",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ip interface brief",
+        "handler": true,
+        "success": 1134,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.interface-brief",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display interface brief",
+        "handler": true,
+        "success": 1000,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.interface",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display interface",
+        "handler": true,
+        "success": 907,
+        "rejected": 625,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.port-vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display port vlan",
+        "handler": true,
+        "success": 597,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display vlan",
+        "handler": true,
+        "success": 1230,
+        "rejected": 812,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.mac-vlan",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display mac-vlan",
+        "handler": true,
+        "success": 979,
+        "rejected": 556,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ip-routing-table",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ip routing-table",
+        "handler": true,
+        "success": 982,
+        "rejected": 812,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.rip",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display rip",
+        "handler": true,
+        "success": 1037,
+        "rejected": 684,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.rip-route",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display rip route",
+        "handler": true,
+        "success": 968,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf",
+        "handler": true,
+        "success": 648,
+        "rejected": 684,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf-peer",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf peer",
+        "handler": true,
+        "success": 706,
+        "rejected": 300,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.ospf-routing",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display ospf routing",
+        "handler": true,
+        "success": 714,
+        "rejected": 300,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.acl",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display acl",
+        "handler": true,
+        "success": 1162,
+        "rejected": 748,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.acl-all",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display acl all",
+        "handler": true,
+        "success": 674,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.traffic-filter",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display traffic-filter applied-record",
+        "handler": true,
+        "success": 520,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat",
+        "handler": true,
+        "success": 376,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat-address-group",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat address-group",
+        "handler": true,
+        "success": 492,
+        "rejected": 428,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.nat-outbound",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display nat outbound",
+        "handler": true,
+        "success": 830,
+        "rejected": 492,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.mac-address",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display mac-address",
+        "handler": true,
+        "success": 730,
+        "rejected": 428,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.arp",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display arp",
+        "handler": true,
+        "success": 602,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.dhcp",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display dhcp",
+        "handler": true,
+        "success": 508,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.version",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display version",
+        "handler": true,
+        "success": 590,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.topology",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display topology",
+        "handler": true,
+        "success": 650,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "display.device",
+        "category": "display",
+        "effect": "readonly",
+        "command": "display device",
+        "handler": true,
+        "success": 714,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "runtime.reset-acl-counter",
+        "category": "runtime",
+        "effect": "runtime",
+        "command": "reset acl counter",
+        "handler": true,
+        "success": 534,
+        "rejected": 1004,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "diag.ping",
+        "category": "diag",
+        "effect": "runtime",
+        "command": "ping",
+        "handler": true,
+        "success": 275,
+        "rejected": 172,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "diag.tracert",
+        "category": "diag",
+        "effect": "runtime",
+        "command": "tracert",
+        "handler": true,
+        "success": 459,
+        "rejected": 1142,
+        "changed": 0,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.sysname",
+        "category": "system",
+        "effect": "project",
+        "command": "sysname",
+        "handler": true,
+        "success": 128,
+        "rejected": 11,
+        "changed": 128,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.interface",
+        "category": "interface",
+        "effect": "session",
+        "command": "interface",
+        "handler": true,
+        "success": 6094,
+        "rejected": 216,
+        "changed": 134,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "vlan",
+        "handler": true,
+        "success": 2546,
+        "rejected": 260,
+        "changed": 95,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo vlan",
+        "handler": true,
+        "success": 338,
+        "rejected": 260,
+        "changed": 338,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.vlan-batch",
+        "category": "l2",
+        "effect": "project",
+        "command": "vlan batch",
+        "handler": true,
+        "success": 769,
+        "rejected": 260,
+        "changed": 281,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-vlan-batch",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo vlan batch",
+        "handler": true,
+        "success": 52,
+        "rejected": 260,
+        "changed": 52,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ip-route-static",
+        "category": "routing",
+        "effect": "project",
+        "command": "ip route-static",
+        "handler": true,
+        "success": 790,
+        "rejected": 82,
+        "changed": 217,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-ip-route-static",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ip route-static",
+        "handler": true,
+        "success": 305,
+        "rejected": 5,
+        "changed": 298,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ospf",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf",
+        "handler": true,
+        "success": 4157,
+        "rejected": 342,
+        "changed": 396,
+        "views": [
+          "aaa",
+          "acl",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.rip",
+        "category": "routing",
+        "effect": "project",
+        "command": "rip",
+        "handler": true,
+        "success": 3301,
+        "rejected": 148,
+        "changed": 935,
+        "views": [
+          "aaa",
+          "acl",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-rip",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo rip",
+        "handler": true,
+        "success": 151,
+        "rejected": 18,
+        "changed": 151,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.acl",
+        "category": "policy",
+        "effect": "project",
+        "command": "acl",
+        "handler": true,
+        "success": 2608,
+        "rejected": 14,
+        "changed": 529,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.acl-number",
+        "category": "policy",
+        "effect": "project",
+        "command": "acl number",
+        "handler": true,
+        "success": 73,
+        "rejected": 8,
+        "changed": 25,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-acl",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo acl",
+        "handler": true,
+        "success": 218,
+        "rejected": 132,
+        "changed": 154,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.nat-address-group",
+        "category": "nat",
+        "effect": "project",
+        "command": "nat address-group",
+        "handler": true,
+        "success": 712,
+        "rejected": 623,
+        "changed": 384,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.undo-nat-address-group",
+        "category": "nat",
+        "effect": "project",
+        "command": "undo nat address-group",
+        "handler": true,
+        "success": 145,
+        "rejected": 173,
+        "changed": 145,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.dhcp-enable",
+        "category": "services",
+        "effect": "project",
+        "command": "dhcp enable",
+        "handler": true,
+        "success": 164,
+        "rejected": 132,
+        "changed": 158,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.ip-pool",
+        "category": "services",
+        "effect": "project",
+        "command": "ip pool",
+        "handler": true,
+        "success": 2105,
+        "rejected": 132,
+        "changed": 181,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.aaa",
+        "category": "security",
+        "effect": "project",
+        "command": "aaa",
+        "handler": true,
+        "success": 1972,
+        "rejected": 132,
+        "changed": 96,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.user-interface",
+        "category": "security",
+        "effect": "project",
+        "command": "user-interface",
+        "handler": true,
+        "success": 2050,
+        "rejected": 912,
+        "changed": 120,
+        "views": [
+          "aaa",
+          "acl",
+          "interface",
+          "ip-pool",
+          "ospf",
+          "ospf-area",
+          "rip",
+          "system",
+          "user-interface",
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp enable",
+        "handler": true,
+        "success": 136,
+        "rejected": 168,
+        "changed": 8,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-mode",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp mode",
+        "handler": true,
+        "success": 8,
+        "rejected": 48,
+        "changed": 8,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-priority",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp priority",
+        "handler": true,
+        "success": 156,
+        "rejected": 58,
+        "changed": 22,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.stp-root",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp root",
+        "handler": true,
+        "success": 8,
+        "rejected": 48,
+        "changed": 8,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.bpdu-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "bpdu enable",
+        "handler": true,
+        "success": 136,
+        "rejected": 168,
+        "changed": 8,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "system.wlan",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "wlan",
+        "handler": true,
+        "success": 136,
+        "rejected": 168,
+        "changed": 8,
+        "views": [
+          "system"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ip-address",
+        "category": "interface",
+        "effect": "project",
+        "command": "ip address",
+        "handler": true,
+        "success": 427,
+        "rejected": 203,
+        "changed": 295,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "headless",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ip-address",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo ip address",
+        "handler": true,
+        "success": 274,
+        "rejected": 44,
+        "changed": 78,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.shutdown",
+        "category": "interface",
+        "effect": "project",
+        "command": "shutdown",
+        "handler": true,
+        "success": 237,
+        "rejected": 44,
+        "changed": 237,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-shutdown",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo shutdown",
+        "handler": true,
+        "success": 355,
+        "rejected": 44,
+        "changed": 215,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.description",
+        "category": "interface",
+        "effect": "project",
+        "command": "description",
+        "handler": true,
+        "success": 156,
+        "rejected": 168,
+        "changed": 28,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-link-type",
+        "category": "l2",
+        "effect": "project",
+        "command": "port link-type",
+        "handler": true,
+        "success": 1233,
+        "rejected": 168,
+        "changed": 325,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-link-type",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port link-type",
+        "handler": true,
+        "success": 85,
+        "rejected": 168,
+        "changed": 13,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-default-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port default vlan",
+        "handler": true,
+        "success": 638,
+        "rejected": 620,
+        "changed": 254,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-default-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port default vlan",
+        "handler": true,
+        "success": 400,
+        "rejected": 364,
+        "changed": 76,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-trunk-allow-pass-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port trunk allow-pass vlan",
+        "handler": true,
+        "success": 530,
+        "rejected": 41,
+        "changed": 238,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-trunk-allow-pass-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port trunk allow-pass vlan",
+        "handler": true,
+        "success": 230,
+        "rejected": 168,
+        "changed": 98,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-trunk-pvid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port trunk pvid vlan",
+        "handler": true,
+        "success": 531,
+        "rejected": 168,
+        "changed": 19,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-pvid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid pvid vlan",
+        "handler": true,
+        "success": 1020,
+        "rejected": 808,
+        "changed": 112,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-untagged-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid untagged vlan",
+        "handler": true,
+        "success": 792,
+        "rejected": 936,
+        "changed": 148,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-hybrid-tagged-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "port hybrid tagged vlan",
+        "handler": true,
+        "success": 187,
+        "rejected": 168,
+        "changed": 55,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-port-hybrid-vlan",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo port hybrid vlan",
+        "handler": true,
+        "success": 572,
+        "rejected": 44,
+        "changed": 120,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.mac-vlan-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "mac-vlan enable",
+        "handler": true,
+        "success": 463,
+        "rejected": 168,
+        "changed": 207,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-mac-vlan-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo mac-vlan enable",
+        "handler": true,
+        "success": 146,
+        "rejected": 44,
+        "changed": 142,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.dot1q-termination-vid",
+        "category": "l2",
+        "effect": "project",
+        "command": "dot1q termination vid",
+        "handler": true,
+        "success": 304,
+        "rejected": 168,
+        "changed": 112,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-dot1q-termination-vid",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo dot1q termination vid",
+        "handler": true,
+        "success": 286,
+        "rejected": 44,
+        "changed": 90,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.arp-broadcast-enable",
+        "category": "interface",
+        "effect": "project",
+        "command": "arp broadcast enable",
+        "handler": true,
+        "success": 102,
+        "rejected": 44,
+        "changed": 102,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-arp-broadcast-enable",
+        "category": "interface",
+        "effect": "project",
+        "command": "undo arp broadcast enable",
+        "handler": true,
+        "success": 270,
+        "rejected": 44,
+        "changed": 74,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ospf-enable",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf enable",
+        "handler": true,
+        "success": 295,
+        "rejected": 20,
+        "changed": 103,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ospf-enable",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ospf enable",
+        "handler": true,
+        "success": 278,
+        "rejected": 44,
+        "changed": 82,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ospf-cost",
+        "category": "routing",
+        "effect": "project",
+        "command": "ospf cost",
+        "handler": true,
+        "success": 108,
+        "rejected": 9,
+        "changed": 108,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-ospf-cost",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo ospf cost",
+        "handler": true,
+        "success": 278,
+        "rejected": 44,
+        "changed": 82,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.dhcp-select-global",
+        "category": "services",
+        "effect": "project",
+        "command": "dhcp select global",
+        "handler": true,
+        "success": 330,
+        "rejected": 168,
+        "changed": 202,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-dhcp-select-global",
+        "category": "services",
+        "effect": "project",
+        "command": "undo dhcp select global",
+        "handler": true,
+        "success": 286,
+        "rejected": 44,
+        "changed": 90,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.traffic-filter-inbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "traffic-filter inbound acl",
+        "handler": true,
+        "success": 358,
+        "rejected": 168,
+        "changed": 162,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.traffic-filter-outbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "traffic-filter outbound acl",
+        "handler": true,
+        "success": 244,
+        "rejected": 48,
+        "changed": 116,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-traffic-filter-inbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo traffic-filter inbound",
+        "handler": true,
+        "success": 21,
+        "rejected": 168,
+        "changed": 17,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-traffic-filter-outbound",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo traffic-filter outbound",
+        "handler": true,
+        "success": 149,
+        "rejected": 168,
+        "changed": 17,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.nat-outbound",
+        "category": "nat",
+        "effect": "project",
+        "command": "nat outbound",
+        "handler": true,
+        "success": 345,
+        "rejected": 495,
+        "changed": 85,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.undo-nat-outbound",
+        "category": "nat",
+        "effect": "project",
+        "command": "undo nat outbound",
+        "handler": true,
+        "success": 217,
+        "rejected": 168,
+        "changed": 217,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.stp-edged-port-enable",
+        "category": "l2",
+        "effect": "project",
+        "command": "stp edged-port enable",
+        "handler": true,
+        "success": 144,
+        "rejected": 168,
+        "changed": 16,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.vrrp-vrid",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "vrrp vrid",
+        "handler": true,
+        "success": 314,
+        "rejected": 168,
+        "changed": 46,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.eth-trunk",
+        "category": "l2",
+        "effect": "project",
+        "command": "eth-trunk",
+        "handler": true,
+        "success": 226,
+        "rejected": 112,
+        "changed": 30,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.link-protocol-ppp",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "link-protocol ppp",
+        "handler": true,
+        "success": 148,
+        "rejected": 168,
+        "changed": 20,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.ppp",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "ppp",
+        "handler": true,
+        "success": 888,
+        "rejected": 1064,
+        "changed": 180,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "interface.port-security",
+        "category": "tutorial",
+        "effect": "project",
+        "command": "port-security",
+        "handler": true,
+        "success": 212,
+        "rejected": 168,
+        "changed": 20,
+        "views": [
+          "interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "vlan.mac-vlan-mac-address",
+        "category": "l2",
+        "effect": "project",
+        "command": "mac-vlan mac-address",
+        "handler": true,
+        "success": 1610,
+        "rejected": 1642,
+        "changed": 151,
+        "views": [
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "vlan.undo-mac-vlan-mac-address",
+        "category": "l2",
+        "effect": "project",
+        "command": "undo mac-vlan mac-address",
+        "handler": true,
+        "success": 291,
+        "rejected": 364,
+        "changed": 87,
+        "views": [
+          "vlan"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.version-1",
+        "category": "routing",
+        "effect": "project",
+        "command": "version 1",
+        "handler": true,
+        "success": 169,
+        "rejected": 168,
+        "changed": 41,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.version-2",
+        "category": "routing",
+        "effect": "project",
+        "command": "version 2",
+        "handler": true,
+        "success": 757,
+        "rejected": 168,
+        "changed": 496,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-version",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo version",
+        "handler": true,
+        "success": 141,
+        "rejected": 168,
+        "changed": 9,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.network",
+        "category": "routing",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 1188,
+        "rejected": 101,
+        "changed": 864,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-network",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo network",
+        "handler": true,
+        "success": 86,
+        "rejected": 178,
+        "changed": 14,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-summary",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo summary",
+        "handler": true,
+        "success": 117,
+        "rejected": 168,
+        "changed": 116,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.summary",
+        "category": "routing",
+        "effect": "project",
+        "command": "summary",
+        "handler": true,
+        "success": 204,
+        "rejected": 168,
+        "changed": 4,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.silent-interface",
+        "category": "routing",
+        "effect": "project",
+        "command": "silent-interface",
+        "handler": true,
+        "success": 784,
+        "rejected": 808,
+        "changed": 142,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "rip.undo-silent-interface",
+        "category": "routing",
+        "effect": "project",
+        "command": "undo silent-interface",
+        "handler": true,
+        "success": 367,
+        "rejected": 876,
+        "changed": 41,
+        "views": [
+          "rip"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ospf.area",
+        "category": "routing",
+        "effect": "project",
+        "command": "area",
+        "handler": true,
+        "success": 2462,
+        "rejected": 108,
+        "changed": 237,
+        "views": [
+          "ospf",
+          "ospf-area"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ospf.network",
+        "category": "routing",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 779,
+        "rejected": 21,
+        "changed": 651,
+        "views": [
+          "ospf",
+          "ospf-area"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule",
+        "handler": true,
+        "success": 1124,
+        "rejected": 2066,
+        "changed": 480,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule-permit",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule permit",
+        "handler": true,
+        "success": 26,
+        "rejected": 44,
+        "changed": 26,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.rule-deny",
+        "category": "policy",
+        "effect": "project",
+        "command": "rule deny",
+        "handler": true,
+        "success": 44,
+        "rejected": 552,
+        "changed": 44,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "acl.undo-rule",
+        "category": "policy",
+        "effect": "project",
+        "command": "undo rule",
+        "handler": true,
+        "success": 156,
+        "rejected": 46,
+        "changed": 24,
+        "views": [
+          "acl"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.network",
+        "category": "services",
+        "effect": "project",
+        "command": "network",
+        "handler": true,
+        "success": 409,
+        "rejected": 672,
+        "changed": 213,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.gateway-list",
+        "category": "services",
+        "effect": "project",
+        "command": "gateway-list",
+        "handler": true,
+        "success": 254,
+        "rejected": 428,
+        "changed": 126,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "pool.dns-list",
+        "category": "services",
+        "effect": "project",
+        "command": "dns-list",
+        "handler": true,
+        "success": 312,
+        "rejected": 556,
+        "changed": 120,
+        "views": [
+          "ip-pool"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "aaa.local-user",
+        "category": "security",
+        "effect": "project",
+        "command": "local-user",
+        "handler": true,
+        "success": 1122,
+        "rejected": 1714,
+        "changed": 338,
+        "views": [
+          "aaa"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      },
+      {
+        "id": "ui.authentication-mode",
+        "category": "security",
+        "effect": "project",
+        "command": "authentication-mode",
+        "handler": true,
+        "success": 894,
+        "rejected": 692,
+        "changed": 382,
+        "views": [
+          "user-interface"
+        ],
+        "sources": [
+          "bottom",
+          "popup"
+        ]
+      }
+    ]
+  },
+  "newPairsByView": {
+    "user": [],
+    "system": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl-all",
+      "display.arp",
+      "display.device",
+      "display.dhcp",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.nat-address-group",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.port-vlan",
+      "display.rip",
+      "display.rip-route",
+      "display.this",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "display.vlan",
+      "general.clear"
+    ],
+    "interface": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.dhcp",
+      "display.interface",
+      "display.ip-interface-brief",
+      "display.mac-address",
+      "display.nat",
+      "display.nat-address-group",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.port-vlan",
+      "display.rip",
+      "display.rip-route",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "display.vlan",
+      "general.clear",
+      "general.save",
+      "runtime.reset-acl-counter",
+      "system.ip-pool",
+      "system.user-interface"
+    ],
+    "vlan": [
+      "display.device",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.mac-address",
+      "display.port-vlan",
+      "display.topology",
+      "display.version",
+      "display.vlan",
+      "general.clear",
+      "general.help",
+      "general.save",
+      "system.aaa",
+      "system.undo-vlan-batch",
+      "system.user-interface",
+      "system.vlan-batch"
+    ],
+    "ospf": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.device",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.ip-routing-table",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.port-vlan",
+      "display.rip",
+      "display.rip-route",
+      "display.this",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "general.help"
+    ],
+    "ospf-area": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.current-configuration",
+      "display.device",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.ip-routing-table",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.port-vlan",
+      "display.rip",
+      "display.rip-route",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "general.help"
+    ],
+    "rip": [
+      "diag.ping",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.device",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.ip-routing-table",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.port-vlan",
+      "display.rip-route",
+      "display.this",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "general.help"
+    ],
+    "acl": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.device",
+      "display.dhcp",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.ip-routing-table",
+      "display.nat",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.rip",
+      "display.rip-route",
+      "display.this",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "general.help",
+      "system.aaa",
+      "system.undo-acl",
+      "system.user-interface"
+    ],
+    "ip-pool": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl-all",
+      "display.arp",
+      "display.device",
+      "display.dhcp",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.ip-routing-table",
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.nat",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.port-vlan",
+      "display.rip-route",
+      "display.this",
+      "display.topology",
+      "display.traffic-filter",
+      "display.vlan",
+      "general.help",
+      "system.interface"
+    ],
+    "aaa": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.current-configuration",
+      "display.device",
+      "display.dhcp",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.ip-routing-table",
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.nat",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.port-vlan",
+      "display.rip",
+      "display.rip-route",
+      "display.this",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "display.vlan",
+      "general.clear",
+      "general.help",
+      "general.save",
+      "runtime.reset-acl-counter",
+      "system.acl-number",
+      "system.interface",
+      "system.vlan"
+    ],
+    "user-interface": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.device",
+      "display.dhcp",
+      "display.interface",
+      "display.interface-brief",
+      "display.ip-interface-brief",
+      "display.ip-routing-table",
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.nat",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.port-vlan",
+      "display.rip",
+      "display.rip-route",
+      "display.topology",
+      "display.traffic-filter",
+      "display.version",
+      "display.vlan",
+      "general.clear",
+      "general.help",
+      "general.save",
+      "runtime.reset-acl-counter",
+      "system.aaa",
+      "system.acl",
+      "system.acl-number",
+      "system.interface",
+      "system.vlan"
+    ]
+  },
+  "matrixOnlyByView": {
+    "user": [],
+    "system": [],
+    "interface": [
+      "system.acl-number",
+      "system.dhcp-enable",
+      "system.ip-route-static",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-rip",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.vlan-batch"
+    ],
+    "vlan": [
+      "diag.ping",
+      "diag.tracert",
+      "display.acl",
+      "display.acl-all",
+      "display.arp",
+      "display.dhcp",
+      "display.ip-routing-table",
+      "display.nat",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.ospf",
+      "display.ospf-peer",
+      "display.ospf-routing",
+      "display.rip",
+      "display.rip-route",
+      "display.traffic-filter",
+      "runtime.reset-acl-counter",
+      "system.acl-number",
+      "system.dhcp-enable",
+      "system.ip-pool",
+      "system.ip-route-static",
+      "system.ospf",
+      "system.rip",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-rip"
+    ],
+    "ospf": [
+      "display.dhcp",
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.nat",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.vlan",
+      "general.clear",
+      "general.save",
+      "runtime.reset-acl-counter",
+      "system.aaa",
+      "system.acl",
+      "system.acl-number",
+      "system.dhcp-enable",
+      "system.interface",
+      "system.ip-pool",
+      "system.ip-route-static",
+      "system.rip",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-rip",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.user-interface",
+      "system.vlan",
+      "system.vlan-batch",
+      "view.system-view"
+    ],
+    "ospf-area": [
+      "display.dhcp",
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.nat",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.vlan",
+      "general.clear",
+      "general.save",
+      "runtime.reset-acl-counter",
+      "system.aaa",
+      "system.acl-number",
+      "system.dhcp-enable",
+      "system.interface",
+      "system.ip-pool",
+      "system.ip-route-static",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-rip",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.user-interface",
+      "system.vlan",
+      "system.vlan-batch"
+    ],
+    "rip": [
+      "display.dhcp",
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.nat",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.vlan",
+      "general.clear",
+      "general.save",
+      "runtime.reset-acl-counter",
+      "system.aaa",
+      "system.acl-number",
+      "system.dhcp-enable",
+      "system.ip-pool",
+      "system.ip-route-static",
+      "system.ospf",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.user-interface",
+      "system.vlan-batch"
+    ],
+    "acl": [
+      "display.mac-address",
+      "display.mac-vlan",
+      "display.port-vlan",
+      "display.vlan",
+      "general.clear",
+      "general.save",
+      "system.dhcp-enable",
+      "system.ip-route-static",
+      "system.sysname",
+      "system.undo-ip-route-static",
+      "system.undo-rip",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.vlan-batch"
+    ],
+    "ip-pool": [
+      "display.acl",
+      "display.nat-address-group",
+      "display.nat-outbound",
+      "display.ospf",
+      "display.rip",
+      "display.version",
+      "general.clear",
+      "general.save",
+      "runtime.reset-acl-counter",
+      "system.acl",
+      "system.acl-number",
+      "system.dhcp-enable",
+      "system.ip-pool",
+      "system.ip-route-static",
+      "system.rip",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-rip",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.vlan",
+      "system.vlan-batch",
+      "view.system-view"
+    ],
+    "aaa": [
+      "system.aaa",
+      "system.acl",
+      "system.dhcp-enable",
+      "system.ip-route-static",
+      "system.ospf",
+      "system.rip",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-rip",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.vlan-batch",
+      "view.system-view"
+    ],
+    "user-interface": [
+      "system.dhcp-enable",
+      "system.ip-route-static",
+      "system.ospf",
+      "system.rip",
+      "system.sysname",
+      "system.undo-acl",
+      "system.undo-ip-route-static",
+      "system.undo-rip",
+      "system.undo-vlan",
+      "system.undo-vlan-batch",
+      "system.vlan-batch"
+    ]
+  },
+  "newlyRejected": [
+    "general.help",
+    "general.clear",
+    "general.save",
+    "view.system-view",
+    "view.quit",
+    "view.return",
+    "display.this",
+    "display.current-configuration",
+    "display.interface-brief",
+    "display.port-vlan",
+    "display.vlan",
+    "display.ip-routing-table",
+    "display.ospf-peer",
+    "display.ospf-routing",
+    "display.acl-all",
+    "display.traffic-filter",
+    "display.nat",
+    "display.mac-address",
+    "display.arp",
+    "display.dhcp",
+    "display.version",
+    "diag.ping",
+    "system.vlan",
+    "system.undo-vlan",
+    "system.vlan-batch",
+    "system.undo-vlan-batch",
+    "system.undo-acl",
+    "system.dhcp-enable",
+    "system.aaa",
+    "interface.description",
+    "interface.port-link-type",
+    "interface.undo-port-link-type",
+    "interface.undo-port-trunk-allow-pass-vlan",
+    "interface.undo-port-hybrid-vlan",
+    "interface.undo-mac-vlan-enable",
+    "interface.arp-broadcast-enable",
+    "interface.dhcp-select-global",
+    "interface.traffic-filter-inbound",
+    "interface.undo-traffic-filter-inbound",
+    "interface.undo-traffic-filter-outbound",
+    "interface.stp-edged-port-enable",
+    "interface.link-protocol-ppp",
+    "interface.ppp",
+    "rip.version-1",
+    "rip.version-2",
+    "rip.undo-version",
+    "rip.undo-summary",
+    "rip.summary",
+    "acl.rule-deny"
+  ]
+}
